@@ -12,10 +12,11 @@
 ```sh
 sh tools/validate.sh                       # 스킬 형식·셸 문법·루트 사본 일치·비밀값 검사
 sh baseline/apply.sh --dry-run <폴더>      # 베이스라인 적용 미리보기
-sh baseline/apply.sh --check <폴더>        # 대상 프로젝트의 공통 규칙이 낡았는지(CURRENT/STALE/UNKNOWN)
+sh baseline/apply.sh --check <폴더>        # 공통 규칙과 Git 훅의 적용 상태
 sh global/apply-global.sh --check          # 이 컴퓨터의 전역 지침 상태
 sh baseline/repo-settings.sh <소유자/저장소>   # GitHub 병합 방식·브랜치 보호·보안 설정 점검(--apply로 맞춤)
 sh tools/test-hooks.sh                     # 훅 회귀 테스트(임시 저장소에서 차단·허용, 실행 권한 설치 확인)
+sh tools/test-apply.sh                     # 규칙 적용·점검 회귀 테스트(Python 3, jq 필요)
 ```
 
 ## 작업 방식
@@ -24,7 +25,7 @@ sh tools/test-hooks.sh                     # 훅 회귀 테스트(임시 저장�
 <!-- ysm:direct-main -->
 <!-- ysm:commit-lang=en -->
 - 패키지 매니페스트와 워크플로가 없어 GitHub의 Dependabot 보안 알림만 켜 둔다.
-- 이 저장소는 버전을 쓰지 않는다. `.claude-plugin/`의 두 매니페스트에 `version`을 넣지 않는다(넣으면 설치된 플러그인이 커밋마다 갱신되지 않는다). 베이스라인·전역 지침 구역의 최신 여부는 시작 마커의 `rev`(정본 체크섬)로 판단한다.
+- 이 저장소는 버전을 쓰지 않는다. `.claude-plugin/`의 두 매니페스트에 `version`을 넣지 않는다(넣으면 설치된 플러그인이 커밋마다 갱신되지 않는다). 베이스라인·전역 지침 구역은 시작 마커의 `rev`에 정본 체크섬을 기록하며, 점검할 때 실제 내용도 비교한다.
 
 ## 파일 구조
 

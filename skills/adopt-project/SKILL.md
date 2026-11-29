@@ -22,7 +22,7 @@ fi
 
 셸 변수는 명령 호출 사이에 유지되지 않는다. 위 블록과 `$src`를 쓰는 명령은 한 번의 실행으로 묶거나, 출력한 경로를 이후 명령에 직접 적는다.
 
-`AGENTS.md`에 `ysm-baseline:start` 마커가 있으면 **갱신**, 없으면 **처음 적용**이다. 갱신이고 `sh "$src/baseline/apply.sh" --check .`가 `CURRENT`이며 아래 GitHub 설정에 `DIFFERS`가 없으면 "이미 최신"이라고 보고하고 끝낸다.
+`AGENTS.md`에 정상적인 베이스라인 구역이 있으면 **갱신**, 없으면 **처음 적용**이다. 갱신이고 `sh "$src/baseline/apply.sh" --check .`가 `CURRENT`이며 아래 GitHub 설정 점검이 성공하고 `DIFFERS`가 없으면 "이미 최신"이라고 보고하고 끝낸다. 마커 오류(`INVALID`)가 나오면 파일과 줄 번호를 보고하고, 구역의 경계를 확인할 때까지 적용을 멈춘다.
 
 ## 2. 진단 (읽기 전용)
 

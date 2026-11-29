@@ -1,7 +1,7 @@
 #!/bin/sh
 # 베이스라인을 대상 프로젝트에 적용한다.
 # 사용: apply.sh [--dry-run] [--noreply-email] <대상 폴더>
-#       apply.sh --check <대상 폴더>   낡았는지만 알린다(CURRENT|STALE|UNKNOWN, 최신이 아니면 종료 코드 1)
+#       apply.sh --check <대상 폴더>   적용 상태(CURRENT|STALE|UNKNOWN, 잘못된 마커는 INVALID)
 #   --noreply-email: gh 로그인 계정의 GitHub noreply 주소를 이 프로젝트의 커밋 이메일로 설정하고
 #                    pre-commit이 검사하게 한다(새 프로젝트용).
 # 파일 종류:
@@ -25,19 +25,31 @@ target="${1:-}"
 [ -d "$target" ] || { echo "not a directory: $target" >&2; exit 2; }
 
 here="$(cd "$(dirname "$0")" && pwd)"
+. "$here/../tools/marker-block.sh"
 target="$(cd "$target" && pwd)"
 rev="$(cksum < "$here/agents-block.md" | cut -d' ' -f1)"
 list() { (cd "$here/$1" && find . -type f | sed 's|^\./||' | sort); }
+agents="$target/AGENTS.md"
+body="$here/agents-block.md"
+start="<!-- ysm-baseline:start rev=$rev -->"
+end="<!-- ysm-baseline:end -->"
+markers="$(marker_bounds "$agents" ysm-baseline)" || exit 2
 
 if [ "$check" = 1 ]; then
-  have="$(sed -n 's/.*ysm-baseline:start rev=\([0-9][0-9]*\).*/\1/p' "$target/AGENTS.md" 2>/dev/null | sed -n 1p)"
-  [ -n "$have" ] || { echo "UNKNOWN 적용 기록(rev)이 없다. apply.sh로 적용하면 기록된다"; exit 1; }
+  [ -n "$markers" ] || { echo "UNKNOWN 적용된 베이스라인 구역이 없다"; exit 1; }
   stale=""
-  [ "$have" = "$rev" ] || stale="AGENTS.md 구역"
+  expected="$(render_marker_block "$agents" "$markers" "$start" "$end" "$body")"
+  [ "$expected" = "$(cat "$agents")" ] || stale="AGENTS.md 구역"
+  if [ "$(git -C "$target" config --get core.hooksPath 2>/dev/null || true)" != .githooks ]; then
+    stale="${stale:+$stale, }core.hooksPath"
+  fi
   for rel in $(list managed); do
     cmp -s "$here/managed/$rel" "$target/$rel" || stale="${stale:+$stale, }$rel"
     case "$rel" in .githooks/*)
-      case "$(git -C "$target" ls-files -s -- "$rel" 2>/dev/null)" in 100644*) stale="${stale:+$stale, }$rel 실행 권한" ;; esac ;;
+      case "$(git -C "$target" ls-files -s -- "$rel" 2>/dev/null)" in
+        100644*) stale="${stale:+$stale, }$rel 실행 권한" ;;
+        *) [ -x "$target/$rel" ] || stale="${stale:+$stale, }$rel 실행 권한" ;;
+      esac ;;
     esac
   done
   [ -z "$stale" ] && { echo "CURRENT"; exit 0; }
@@ -92,25 +104,18 @@ for rel in $(list seed); do
 done
 
 # 3) AGENTS.md: 베이스라인 구역(마커 사이)만 만들거나 교체한다. 프로젝트 고유 내용은 건드리지 않는다.
-agents="$target/AGENTS.md"
-start="<!-- ysm-baseline:start rev=$rev -->"
-end="<!-- ysm-baseline:end -->"
 if [ ! -e "$agents" ]; then
   echo "CREATED AGENTS.md"
   if [ "$dry" = 0 ]; then
-    awk -v start="$start" -v end="$end" -v blk="$here/agents-block.md" '
-      /ysm-baseline:start/ { print start; while ((getline l < blk) > 0) print l; next }
-      /ysm-baseline:end/ { print end; next }
-      { print }
-    ' "$here/agents-skeleton.md" > "$agents"
+    skeleton="$here/agents-skeleton.md"
+    skeleton_markers="$(marker_bounds "$skeleton" ysm-baseline)"
+    [ -n "$skeleton_markers" ] || exit 2
+    render_marker_block "$skeleton" "$skeleton_markers" "$start" "$end" "$body" > "$agents"
   fi
-elif grep -q 'ysm-baseline:start' "$agents"; then
+elif [ -n "$markers" ]; then
   tmp="$(mktemp)"
-  awk -v start="$start" -v end="$end" -v blk="$here/agents-block.md" '
-    /ysm-baseline:start/ { print start; while ((getline l < blk) > 0) print l; skip=1; next }
-    /ysm-baseline:end/ { print end; skip=0; next }
-    !skip { print }
-  ' "$agents" > "$tmp"
+  trap 'rm -f "$tmp"' EXIT
+  render_marker_block "$agents" "$markers" "$start" "$end" "$body" > "$tmp"
   if cmp -s "$tmp" "$agents"; then
     echo "SAME AGENTS.md (baseline block)"
   else
@@ -118,6 +123,7 @@ elif grep -q 'ysm-baseline:start' "$agents"; then
     [ "$dry" = 1 ] || cat "$tmp" > "$agents"
   fi
   rm -f "$tmp"
+  trap - EXIT
 else
   echo "APPENDED AGENTS.md (baseline block)"
   if [ "$dry" = 0 ]; then

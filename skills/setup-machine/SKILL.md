@@ -32,6 +32,7 @@ sh "$src/global/apply-global.sh" --check
 | `OLD` | 구역이 낡음 | 3단계 |
 | `UNMARKED` | 사용자 줄만 있고 구역 없음 | 3단계 |
 | `PARTIAL` | 설정에 규칙 일부 없음 | 3단계 |
+| `INVALID` | 지침 마커 또는 설정 형식 오류 | 해당 파일을 보고하고 갱신을 멈춘다 |
 | `NOAPP` | 그 에이전트 폴더가 없음 | 건드리지 않는다 |
 | `NEEDS_PYTHON` | 설정 병합에 Python(`python3` 또는 `python`) 필요 | 설정은 건너뛰고 지침만 진행한다고 한 줄로 알린다 |
 

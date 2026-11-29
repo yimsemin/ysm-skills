@@ -6,7 +6,7 @@
 #   보호 브랜치  main(있으면 develop): PR 필수, 관리자 포함, force push·삭제 금지
 #               AGENTS.md에 `<!-- ysm:direct-main -->`가 있으면 main의 PR 필수는 빼고 나머지는 같다
 #               이미 걸려 있는 필수 상태 확인(required_status_checks)은 그대로 보존한다
-#   쓰기 권한자  여럿이면 `ysm:direct-main` 선언은 DIFFERS이고 main도 PR 필수다. 보호를 걸 수 없으면 인원을 알린다
+#   쓰기 권한자  정확히 한 명일 때만 `ysm:direct-main`이 유효하다. 조회 실패 시 예외가 선언된 main은 변경하지 않는다
 #   브랜치 자동 삭제  끔(develop 같은 장기 브랜치가 릴리스 PR 병합 때 지워지지 않게. 작업 브랜치 정리는 에이전트가 한다)
 #   기본 브랜치  main(다르면 INFO만. 바꾸기 전에 main에 필요한 파일이 있는지 사람이 확인한다)
 #   보안  Dependabot 보안 알림 켬. 활성 저장소(보관 안 됨, 1년 안에 푸시)는 보안 업데이트도 켬
@@ -30,15 +30,15 @@ has_develop=false
 gh api "repos/$repo/branches/develop" >/dev/null 2>&1 && has_develop=true
 direct_main=false
 gh api -H "Accept: application/vnd.github.raw" "repos/$repo/contents/AGENTS.md" 2>/dev/null | grep -q '^<!-- ysm:direct-main -->' && direct_main=true
-# 쓰기 권한자 수(소유자 포함). 조회하지 못하면 0
+# 쓰기 권한자 수(소유자 포함). 조회 실패는 확인된 0명과 구분한다.
 if logins="$(gh api --paginate "repos/$repo/collaborators?per_page=100" --jq '.[] | select(.permissions.push) | .login' 2>/dev/null)"; then
   writers="$(printf '%s
 ' "$logins" | grep -c .)" || writers=0
 else
-  writers=0
+  writers=""
   echo "INFO 쓰기 권한자 조회 실패"
 fi
-if [ "$writers" -gt 1 ] && [ "$direct_main" = true ]; then
+if [ -n "$writers" ] && [ "$writers" -ne 1 ] && [ "$direct_main" = true ]; then
   echo "DIFFERS ysm:direct-main 선언: 쓰기 권한자가 ${writers}명이다. AGENTS.md에서 선언을 지운다"
   direct_main=false
 fi
@@ -90,37 +90,84 @@ else
 fi
 
 # 3) 브랜치 보호
+# 현재 상태와 PUT에 보존할 설정을 동일한 응답에서 얻는다.
+protection_settings() {
+  gh api "repos/$repo/branches/$1/protection" --jq '
+    def actors:
+      {users: [.users[]?.login], teams: [.teams[]?.slug], apps: [.apps[]?.slug]};
+    def reviews:
+      {required_approving_review_count, dismiss_stale_reviews, require_code_owner_reviews,
+       require_last_push_approval,
+       dismissal_restrictions: (.dismissal_restrictions | if . then actors else null end),
+       bypass_pull_request_allowances: (.bypass_pull_request_allowances | if . then actors else null end)}
+      | with_entries(select(.value != null));
+    def checks:
+      {strict, contexts}
+      + (if .checks then {checks: [.checks[] | {context, app_id: (.app_id // -1)}]} else {} end);
+    ('"$2"') as $need_pr
+    | if (.enforce_admins.enabled | type) != "boolean" then error("invalid protection response") else . end
+    | ([
+      (.enforce_admins.enabled // false), (.allow_force_pushes.enabled // false),
+      (.allow_deletions.enabled // false), (.required_pull_request_reviews != null)
+    ] | @tsv),
+    ({
+      required_status_checks: (.required_status_checks | if . then checks else null end),
+      required_pull_request_reviews:
+        (if $need_pr then (.required_pull_request_reviews | if . then reviews else {required_approving_review_count: 0} end)
+         else null end),
+      restrictions: (.restrictions | if . then actors else null end),
+      enforce_admins: true, allow_force_pushes: false, allow_deletions: false
+    } + ({
+      required_linear_history: .required_linear_history.enabled,
+      required_conversation_resolution: .required_conversation_resolution.enabled,
+      block_creations: .block_creations.enabled, lock_branch: .lock_branch.enabled,
+      allow_fork_syncing: .allow_fork_syncing.enabled
+    } | with_entries(select(.value != null))) | @json)
+  '
+}
 branches="main"
 [ "$has_develop" = true ] && branches="main develop"
+protection_error=0
 for b in $branches; do
   need_pr=true
-  [ "$b" = main ] && [ "$direct_main" = true ] && need_pr=false
-  cur="$(gh api "repos/$repo/branches/$b/protection" --jq '[.enforce_admins.enabled, .allow_force_pushes.enabled, .allow_deletions.enabled, (.required_pull_request_reviews != null)] | @tsv' 2>&1 || true)"
-  case "$cur" in
-    *"Upgrade to GitHub Pro"*)
-      echo "INFO $b 보호: 무료 플랜의 비공개 저장소라 걸 수 없다(로컬 훅만 작동)"
-      [ "$writers" -gt 1 ] && echo "INFO $b: 쓰기 권한자 ${writers}명의 병합과 직접 변경을 GitHub가 막지 못한다"
-      continue ;;
-    *"Branch not protected"*) cur="none" ;;
-    true*|false*) ;;
-    *) echo "INFO $b 보호: 조회 실패 - $(printf '%s' "$cur" | head -1 | cut -c1-120)"; continue ;;
-  esac
+  if [ "$b" = main ] && [ "$direct_main" = true ]; then
+    if [ -z "$writers" ]; then
+      echo "INFO main 보호: 쓰기 권한자 수를 확인할 때까지 변경을 건너뛴다"
+      protection_error=1
+      continue
+    fi
+    need_pr=false
+  fi
+  if snapshot="$(protection_settings "$b" "$need_pr" 2>&1)"; then
+    cur="$(printf '%s\n' "$snapshot" | sed -n '1p')"
+    payload="$(printf '%s\n' "$snapshot" | sed -n '2p')"
+  else
+    case "$snapshot" in
+      *"Upgrade to GitHub Pro"*)
+        echo "INFO $b 보호: 무료 플랜의 비공개 저장소라 걸 수 없다(로컬 훅만 작동)"
+        [ "${writers:-0}" -gt 1 ] && echo "INFO $b: 쓰기 권한자 ${writers}명의 병합과 직접 변경을 GitHub가 막지 못한다"
+        continue ;;
+      *"Branch not protected"*)
+        cur=none
+        pr=null
+        [ "$need_pr" = false ] || pr='{"required_approving_review_count":0}'
+        payload="{\"required_status_checks\":null,\"enforce_admins\":true,\"required_pull_request_reviews\":$pr,\"restrictions\":null,\"allow_force_pushes\":false,\"allow_deletions\":false}"
+        ;;
+      *) echo "INFO $b 보호: 조회 실패"; protection_error=1; continue ;;
+    esac
+  fi
   want="true	false	false	$need_pr"
   if [ "$cur" = "$want" ]; then
     echo "SAME $b 보호"
   else
     echo "DIFFERS $b 보호: 현재 [$(printf '%s' "$cur" | tr '\t' ' ')] 목표 [enforce_admins force_push deletions pr_required = $(printf '%s' "$want" | tr '\t' ' ')]"
     if [ "$apply" = 1 ]; then
-      if [ "$need_pr" = true ]; then pr='{"required_approving_review_count":0}'; else pr='null'; fi
-      # 조회가 실패하면(보호 없음 등) gh가 오류 JSON을 stdout에 쓰므로 종료 코드로 걸러 null을 쓴다
-      sc="$(gh api "repos/$repo/branches/$b/protection" --jq 'if .required_status_checks then {strict: .required_status_checks.strict, contexts: .required_status_checks.contexts} else null end' 2>/dev/null)" || sc=null
-      sc="$(printf '%s' "$sc" | tr -d '\n')"
-      [ -n "$sc" ] || sc=null
+      [ -n "$payload" ] || { echo "INFO $b 보호: 변경에 필요한 설정을 확인하지 못했다"; protection_error=1; continue; }
       gh api -X PUT "repos/$repo/branches/$b/protection" --input - >/dev/null <<EOF
-{"required_status_checks":$sc,"enforce_admins":true,"required_pull_request_reviews":$pr,"restrictions":null,"allow_force_pushes":false,"allow_deletions":false}
+$payload
 EOF
       echo "SET $b 보호"
     fi
   fi
 done
-exit 0
+exit "$protection_error"
