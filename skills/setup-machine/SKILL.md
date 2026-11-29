@@ -1,11 +1,11 @@
 ---
 name: setup-machine
-description: Check and install the ysm global instructions (Claude ~/.claude/CLAUDE.md, Codex ~/.codex/AGENTS.md) and the global issue-write confirmation setting on this computer, only after asking the user. Works from any folder and always compares against the latest ysm-skills on GitHub. Use when setting up a new computer, or when the user asks to check or update the global instructions. 새 컴퓨터 전역 설정, 전역 지침 점검·갱신·업데이트.
+description: Check and install the ysm global instructions (Claude ~/.claude/CLAUDE.md, Codex ~/.codex/AGENTS.md) on this computer with user approval. Works from any folder and checks against the latest ysm-skills on GitHub. Use to set up instructions on a new computer or check and update existing global instructions. 새 컴퓨터 전역 지침 설치, 전역 지침 점검·갱신·업데이트.
 ---
 
 # setup-machine
 
-이 컴퓨터의 전역 지침과 전역 설정을 점검하고, 사용자에게 묻고, 갱신한다. 파일은 스크립트가 쓰고 에이전트는 판단과 안내만 한다. 전역 파일은 프로젝트 밖이므로 승인 없이 바꾸지 않는다. 어느 폴더에서 실행해도 되고, 현재 프로젝트의 파일은 건드리지 않는다.
+전역 지침 파일 두 곳의 `ysm-global` 구역을 점검하고 사용자 승인 후 스크립트로 갱신한다. 어느 폴더에서나 실행할 수 있다. 적용 범위는 전역 지침 파일과 그 백업이다.
 
 ## 1. 정본 받기
 
@@ -27,14 +27,14 @@ sh "$src/global/apply-global.sh" --check
 
 | 상태 | 뜻 | 처리 |
 |---|---|---|
-| `CURRENT` | 최신 | 최신이라고 한 줄로 알리고 끝낸다 |
+| `CURRENT` | 최신 | 해당 파일 유지 |
 | `MISSING` | 파일 없음 | 3단계 |
 | `OLD` | 구역이 낡음 | 3단계 |
 | `UNMARKED` | 사용자 줄만 있고 구역 없음 | 3단계 |
-| `PARTIAL` | 설정에 규칙 일부 없음 | 3단계 |
-| `INVALID` | 지침 마커 또는 설정 형식 오류 | 해당 파일을 보고하고 갱신을 멈춘다 |
-| `NOAPP` | 그 에이전트 폴더가 없음 | 건드리지 않는다 |
-| `NEEDS_PYTHON` | 설정 병합에 Python(`python3` 또는 `python`) 필요 | 설정은 건너뛰고 지침만 진행한다고 한 줄로 알린다 |
+| `INVALID` | 지침 마커 오류 또는 지침·설정 파일이 같은 파일을 가리킴 | 해당 파일을 보고하고 갱신을 멈춘다 |
+| `NOAPP` | 그 에이전트 폴더가 없음 | 해당 파일 건너뜀 |
+
+갱신할 파일이 있으면 3단계로 간다. 모든 대상이 최신이면 그 사실을 알린다.
 
 ## 3. 사용자에게 묻는다
 
@@ -44,7 +44,7 @@ sh "$src/global/apply-global.sh" --check
 
 승인하면 `sh "$src/global/apply-global.sh" --apply`를 실행한다. 기존 파일은 `.bak-시각`으로 백업된다.
 
-`UNMARKED`였던 파일은 새 구역 아래에 옛 사용자 줄이 남는다. 구역과 내용이 겹치는 옛 줄을 골라 보여 주고, 사용자가 승인하면 그 줄만 지운다. 겹치지 않는 사용자 줄은 그대로 둔다.
+`UNMARKED`였던 파일은 새 구역 아래에 사용자 지침이 남는다. 새 구역과 겹치는 사용자 지침이 있으면 보고한다.
 
 ## 5. 보고
 

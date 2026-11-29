@@ -1,9 +1,9 @@
 #!/bin/sh
-# 적용·점검 회귀 테스트. GitHub는 모의 gh를 쓴다(Python 3와 jq 필요).
+# 적용·점검 회귀 테스트. GitHub는 모의 gh를 쓴다(jq 필요).
 set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
-command -v python3 >/dev/null && command -v jq >/dev/null || {
-  echo "FAIL Python 3와 jq가 필요하다" >&2
+command -v jq >/dev/null || {
+  echo "FAIL jq가 필요하다" >&2
   exit 1
 }
 tmp="$(mktemp -d)"
@@ -76,18 +76,25 @@ rm "$claude"
 
 printf '{broken\n' > "$settings"
 cp "$settings" "$tmp/original"
-expect 2 "잘못된 JSON의 점검 실패가 전달됨" global --check --only settings
-expect 2 "잘못된 JSON의 적용 실패가 전달됨" global --apply
-cp "$tmp/out" "$tmp/invalid-output"
-expect 1 "실패한 설정을 APPLIED로 보고하지 않음" grep -q '^APPLIED' "$tmp/invalid-output"
-expect 1 "설정에 오류가 있으면 지침 파일도 쓰지 않음" test -e "$claude"
-expect 0 "잘못된 JSON 원본 보존" cmp "$tmp/original" "$settings"
-printf '%s\n' '{"custom":true,"permissions":{"ask":["custom"]}}' > "$settings"
-expect 0 "유효한 JSON에 확인 규칙 병합" global --apply --only settings
-expect 0 "기존 설정을 보존하며 확인 규칙을 추가" jq -e --slurpfile want "$root/global/settings.json" '
-  .custom and (.permissions.ask[0] == "custom")
-  and (.permissions.ask[1:] == $want[0].permissions.ask)
-' "$settings"
+expect 0 "설정 JSON이 잘못돼도 지침 점검 성공" global --check
+expect 0 "설정 JSON이 잘못돼도 지침 미리보기 성공" global --diff
+expect 0 "설정 JSON이 잘못돼도 지침 적용 성공" global --apply
+expect 0 "잘못된 JSON도 원본 그대로 보존" cmp "$tmp/original" "$settings"
+expect 0 "기본 적용에서 Claude 지침 설치" grep -Fx '## 전역 작업 지침 (ysm-global)' "$claude"
+
+printf '%s\n' '{"custom":true,"permissions":{"ask":["Bash(gh issue create:*)"]}}' > "$settings"
+cp "$settings" "$tmp/original"
+expect 0 "기존 확인 규칙이 있는 상태에서 지침 적용" global --apply
+expect 0 "기존 확인 규칙과 다른 설정을 그대로 보존" cmp "$tmp/original" "$settings"
+rm "$claude"
+ln -s settings.json "$claude"
+expect 2 "지침이 설정에 연결된 경우 미리보기 차단" global --diff
+expect 2 "지침이 설정에 연결된 경우 쓰기 차단" global --apply
+expect 0 "연결된 설정 원본 보존" cmp "$tmp/original" "$settings"
+rm "$claude"
+rm "$settings"
+expect 0 "설정 파일 없이 전역 지침 적용" global --apply
+expect 1 "기본 적용도 설정 파일을 만들지 않음" test -e "$settings"
 
 mkdir "$tmp/bin"
 export FIXTURE_DIR="$tmp"

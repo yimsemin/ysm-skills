@@ -19,7 +19,7 @@ for s in "$root"/baseline/apply.sh "$root"/baseline/repo-settings.sh "$root"/glo
   sh -n "$s" 2>/dev/null || err "$s: 셸 문법 오류"
 done
 
-for f in "$root"/global/agents.md "$root"/global/settings.json; do [ -f "$f" ] || err "$f 없음"; done
+[ -f "$root/global/agents.md" ] || err "global/agents.md 없음"
 
 # 루트의 baseline 사본이 정본과 같은지 확인한다.
 for kind in managed seed; do
