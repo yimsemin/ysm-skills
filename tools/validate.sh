@@ -23,10 +23,10 @@ done
 
 # 루트의 baseline 사본이 정본과 같은지 확인한다.
 for kind in managed seed; do
-  (cd "$root/baseline/$kind" && find . -type f | sed 's|^\./||') | while IFS= read -r rel; do
-    [ -f "$root/$rel" ] && ! cmp -s "$root/baseline/$kind/$rel" "$root/$rel" && echo "FAIL 루트 사본이 baseline과 다름: $rel (sh baseline/apply.sh . 로 갱신)"
+  for rel in $(cd "$root/baseline/$kind" && find . -type f | sed 's|^\./||'); do
+    cmp -s "$root/baseline/$kind/$rel" "$root/$rel" || err "루트 사본이 없거나 baseline/$kind 와 다름: $rel"
   done
-done | grep -q FAIL && { echo "FAIL 루트 사본이 baseline과 다름"; fail=1; }
+done
 blk="$(sed -n '/ysm-baseline:start/,/ysm-baseline:end/p' "$root/AGENTS.md" | sed '1d;$d')"
 [ "$blk" = "$(cat "$root/baseline/agents-block.md")" ] || err "AGENTS.md의 baseline 구역이 agents-block.md와 다름"
 
