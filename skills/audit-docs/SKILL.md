@@ -5,7 +5,7 @@ description: Audit a project's documents and skills for stale information, dupli
 
 # audit-docs
 
-문서와 스킬에 **현재 상태만** 남긴다. 큰 변경·커밋 묶음·릴리즈 뒤에는 요청이 없어도 한다.
+문서와 스킬에 **현재 상태만** 남긴다.
 
 ## 1. 범위
 
@@ -24,7 +24,7 @@ description: Audit a project's documents and skills for stale information, dupli
 
 ## 3. 수정
 
-기본은 고치는 것까지 한다. "있는지 봐줘"처럼 확인만 요청했으면 목록과 제안만 보고한다. 의미가 바뀌는 수정(규칙 삭제, 방향 해석)은 결정 항목으로 남긴다. 커밋은 사용자가 요청할 때 한다.
+기본은 고치는 것까지 한다. 요청 없이 하는 작업 후 점검은 고치는 범위를 대상 `AGENTS.md`의 점검 규칙에 맞춘다. "있는지 봐줘"처럼 확인만 요청했으면 목록과 제안만 보고한다. 의미가 바뀌는 수정(규칙 삭제, 방향 해석)은 결정 항목으로 남긴다. 커밋은 사용자가 요청할 때 한다.
 
 ## 4. 보고
 
