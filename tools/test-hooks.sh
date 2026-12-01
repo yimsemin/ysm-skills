@@ -43,7 +43,19 @@ Co-Authored-By: Claude <noreply@anthropic.com>
 EOF
 git log -1 --format=%B | grep -qi 'co-authored-by' && bad "AI co-author 트레일러 제거" || pass "AI co-author 트레일러 제거"
 
+echo 7s >> f.txt; git add -A
+git commit -q -F - <<'EOT'
+feat: add session
+
+Claude-Session: https://claude.ai/code/session_example
+EOT
+git log -1 --format=%B | grep -qi 'claude-session' && bad "세션 링크 트레일러 제거" || pass "세션 링크 트레일러 제거"
+
 # pre-commit
+echo ai >> f.txt; git add -A
+expect 1 "작성자 이름이 AI인 커밋 차단" env GIT_AUTHOR_NAME=Claude git commit -q -m "chore: by ai"
+expect 1 "커미터 이메일이 AI인 커밋 차단" env GIT_COMMITTER_EMAIL=noreply@anthropic.com git commit -q -m "chore: by ai"
+expect 0 "이름에 AI 단어가 섞인 사람은 허용" env GIT_AUTHOR_NAME="Claude Martin" git commit -q -m "chore: by person"
 echo 'TOKEN=x' > .env; git add -f .env
 expect 1 ".env 커밋 차단" git commit -q -m "chore: add env"
 git rm -q --cached .env; rm .env
