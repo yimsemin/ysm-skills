@@ -77,7 +77,7 @@ git tag -f -a v1 -m v1 HEAD >/dev/null
 expect 1 "태그 이동 차단" git push -q -f origin v1
 expect 1 "main 삭제 차단" git push -q origin :main
 
-# apply.sh: 실행 권한이 커밋에 남아야 macOS·Linux에서 훅이 실행된다. core.filemode=false는 Windows 동작이다.
+# apply.sh: 실행 권한이 커밋에 남아야 macOS에서 훅이 실행된다. core.filemode=false는 Windows 동작이다.
 modes() { git -C "$tmp/p" ls-files -s -- .githooks | cut -c1-6 | tr '\n' ' '; }
 all_exec="100755 100755 100755 "
 git init -q -b main "$tmp/p"

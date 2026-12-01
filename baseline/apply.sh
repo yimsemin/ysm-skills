@@ -149,7 +149,7 @@ if [ "$dry" = 0 ]; then
   [ -d "$target/.githooks" ] && chmod +x "$target"/.githooks/* 2>/dev/null || true
   git -C "$target" config core.hooksPath .githooks
 fi
-# git에 실행 권한(100755) 없이 기록된 훅은 macOS·Linux에서 실행되지 않는다. core.filemode=false(Windows)에서는
+# git에 실행 권한(100755) 없이 기록된 훅은 macOS에서 실행되지 않는다. core.filemode=false(Windows)에서는
 # chmod가 git에 남지 않으므로 인덱스에 직접 기록한다. 이미 추적 중인 파일은 권한만 바꾸고 내용은 스테이지하지 않는다.
 filemode="$(git -C "$target" config --bool core.filemode 2>/dev/null || true)"
 for rel in $(list managed); do
