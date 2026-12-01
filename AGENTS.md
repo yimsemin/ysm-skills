@@ -47,7 +47,7 @@ sh tools/test-apply.sh                     # 규칙 적용·점검 회귀 테스
 - 공개 저장소이므로 회사 전용 정보는 어디에도 넣지 않는다.
 - 셸 스크립트의 출력 문구는 [조건부 규칙](baseline/conditional-rules.md)의 "사용자 문구가 있는 프로젝트" 절을 따른다.
 
-<!-- ysm-baseline:start rev=1442689868 -->
+<!-- ysm-baseline:start rev=2152269086 -->
 ## 공통 작업 규칙
 
 이 구역은 공통 규칙을 적용할 때 자동 갱신된다. 이 구역과 관리 파일(`.githooks/`의 `commit-msg`·`pre-commit`·`pre-push`, PR 템플릿)의 변경·점검은 [출처 저장소](https://github.com/yimsemin/ysm-skills)에 요청한다. 프로젝트 고유 규칙은 마커 밖에 쓴다. `develop`·UI·사용자 문구·로컬 서버가 있으면 출처의 [조건부 규칙](https://github.com/yimsemin/ysm-skills/blob/main/baseline/conditional-rules.md) 중 필요한 내용을 마커 밖에 둔다. 충돌하면 공통 규칙을 우선하되, 프로젝트 규칙에 분명한 이점이 있으면 유지하고 애매하면 사용자에게 묻는다. Git 예외는 이 구역에 정한 선언에 한정한다. 소통·판단·검증은 전역 지침을 따른다. 스킬은 설치되어 있으면 쓰고, 없으면 이 규칙을 따른다. 스킬 절차를 프로젝트 문서에 복사하지 않는다.
@@ -94,7 +94,7 @@ sh tools/test-apply.sh                     # 규칙 적용·점검 회귀 테스
 
 ### 의존성과 환경
 
-- 의존성·가상환경·캐시·데이터·설정·로그·결과물을 프로젝트 안에 두어 폴더만으로 복원할 수 있게 한다. 전역·스크래치패드·에이전트 메모리 등 폴더 밖 저장은 사용자가 명시적으로 고른 경우만 허용한다.
+- 의존성·가상환경·캐시·데이터·설정·로그·결과물을 프로젝트 안에 두어 폴더만으로 복원할 수 있게 한다. 전역·스크래치패드·에이전트 메모리 등 폴더 밖 저장은 사용자가 명시적으로 고른 경우만 허용한다. 작업 중 만들고 지우는 임시 파일은 예외다. 개인·운영 데이터는 폴더 안에 두되 Git에서 제외한다.
 - Node 도구는 `package.json`의 `devDependencies`와 `npx`, Python은 `uv`와 프로젝트 `.venv`를 쓴다. 런타임 버전은 `.node-version`과 `.python-version`에만 고정한다. Node는 새로 정할 때 최신 LTS 메이저, Python은 의존성이 모두 지원하는 최신 안정 마이너까지 적는다. 최신 패치는 설치 도구가 받는다. `mise.toml`은 두지 않는다.
 - 매니페스트나 워크플로가 있는 활성 저장소에는 출처의 `baseline/dependabot.yml`을 복사해 `.github/dependabot.yml`을 둔다(보관했거나 1년 넘게 커밋이 없으면 제외). Dependabot PR은 요청 시에만 병합하고 해당 브랜치를 지운다. 자동 병합은 금지한다.
 - macOS와 Windows에서 동작하는 경로와 LF를 쓴다(`.cmd`는 CRLF).
