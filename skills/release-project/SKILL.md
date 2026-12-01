@@ -1,6 +1,6 @@
 ---
 name: release-project
-description: Decide how a project versions and records changes, and run its whole release procedure - decide version, update CHANGELOG, verify, merge the release PR, create an annotated tag and GitHub Release, and clean up branches - when the user asks for a release. Use for "release", "릴리즈", "릴리스", "버전 올려서 배포", or to decide versioning or CHANGELOG policy; not for a plain merge. 릴리스 절차 전체 진행, 버전 운영·CHANGELOG 기준 정하기.
+description: Decide how a project versions and records changes, and run its whole release procedure - decide version, update CHANGELOG, verify, merge into main, create an annotated tag and GitHub Release, and clean up branches - when the user asks for a release. Use for "release", "릴리즈", "릴리스", "버전 올려서 배포", or to decide versioning or CHANGELOG policy; not for a plain merge. 릴리스 절차 전체 진행, 버전 운영·CHANGELOG 기준 정하기.
 ---
 
 # release-project
@@ -34,7 +34,7 @@ description: Decide how a project versions and records changes, and run its whol
 
 ## 5. 반영한다
 
-1. 준비 PR은 squash로 병합한다. `develop`을 쓰면 이어서 `develop` → `main` 릴리스 PR을 만들어 merge commit으로 병합한다. 각 PR은 CI가 있으면 통과를 확인한 뒤 병합한다. `main` 직행으로 준비했다면 검증을 마친 준비 커밋을 `main`에 푸시한다.
+1. 준비 PR은 squash로 병합한다. `develop`을 쓰면 이어서 `develop` → `main` PR을 만들어 merge commit으로 병합한다. 각 PR은 CI가 있으면 통과를 확인한 뒤 병합한다. `main` 직행으로 준비했다면 검증을 마친 준비 커밋을 `main`에 푸시한다.
 2. 원격 `main`에 반영된 릴리스 커밋에 annotated 태그를 만들어 푸시한다(형식이 `vX.Y.Z`면 `git tag -a vX.Y.Z -m "vX.Y.Z"`). 버전 파일과 CHANGELOG가 모두 없으면 준비 커밋·PR 없이 검증한 `main` 커밋에 태그한다.
 3. 해당 버전의 CHANGELOG 절(없으면 3단계 기준으로 쓴 본문)로 GitHub Release를 만든다(`gh release create`). 태그만 만들고 Release를 빼지 않는다.
 4. 병합이 끝난 작업 브랜치를 로컬·원격 모두 지운다(`main`·`develop` 제외).

@@ -23,7 +23,7 @@
 - 제목은 `<type>(<선택 scope>): <요약>`, 72자 이내로 쓰고 마침표로 끝내지 않는다. 허용 type은 `.githooks/commit-msg`를 따른다. 호환을 깨는 변경은 콜론 앞에 `!`를 붙인다. 필요한 이유는 커밋 본문에 쓴다. GitHub 병합에는 로컬 훅이 실행되지 않으므로 PR 제목에도 같은 기준을 확인한다.
 - PR 본문은 `.github/pull_request_template.md`를 따르고 생성 후 확인한다. 커밋 메시지와 PR 본문에서 AI 생성 표식과 co-author 트레일러를 뺀다.
 - 버전은 설치·다운로드·재현·배포에 구분이 필요할 때만 쓰고, 아니면 태그·CHANGELOG·GitHub Release를 두지 않는다. 쓰는 프로젝트는 변경 이력의 원본(`CHANGELOG.md` 또는 Release 본문)을 프로젝트 구역에 정한다. `CHANGELOG.md`면 사용자가 알아야 할 변경을 그 PR(직행이면 커밋)에서 `[Unreleased]`에 적는다.
-- 버전 변경과 릴리스는 사용자가 요청할 때만 하고 버전·변경 이력·annotated 태그(기존 형식, 없으면 `vX.Y.Z`)·GitHub Release를 함께 반영한다(`release-project`).
+- `main` 병합만으로는 릴리스가 아니다. 버전 변경과 릴리스는 사용자가 요청할 때만 하고 버전·변경 이력·annotated 태그(기존 형식, 없으면 `vX.Y.Z`)·GitHub Release를 함께 반영한다(`release-project`).
 
 ### 안전
 

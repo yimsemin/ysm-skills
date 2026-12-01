@@ -4,8 +4,8 @@
 
 ## `develop` 브랜치가 있는 프로젝트
 
-- 작업 브랜치를 `develop`에서 따고 미리보기용으로 그곳에 squash 병합한다. `main`은 `develop` 릴리스 PR을 merge commit으로 받아 갱신한다.
-- 릴리스 병합으로 생긴 이력 차이는 유지하고, `develop`을 거치지 않은 변경이 `main`에 생겼을 때만 `main` → `develop` PR을 만든다.
+- 작업 브랜치를 `develop`에서 따고 미리보기용으로 그곳에 squash 병합한다. `main`은 `develop` → `main` PR을 merge commit으로 받아 갱신한다.
+- `develop` → `main` 병합으로 생긴 이력 차이는 유지하고, `develop`을 거치지 않은 변경이 `main`에 생겼을 때만 `main` → `develop` PR을 만든다.
 
 ## UI가 있는 프로젝트
 
