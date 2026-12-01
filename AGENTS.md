@@ -30,7 +30,7 @@ sh tools/test-apply.sh                     # 규칙 적용·점검 회귀 테스
 
 ## 파일 구조
 
-- `skills/<name>/SKILL.md`: 플러그인으로 배포해 어느 프로젝트에서나 쓰는 오픈 표준 스킬. 폴더명 = `name`(영문 kebab-case), `description`은 한영 키워드 병기, 본문은 한국어. 로컬 저장소를 가정하지 않고 플러그인 경로(`CLAUDE_PLUGIN_ROOT`)나 임시 폴더에 받은 원격 저장소를 쓴다(스킬마다 동일한 `ysm-locate` 블록). `setup-machine`만은 그 블록 없이 항상 GitHub 최신본을 받는다.
+- `skills/<name>/SKILL.md`: 플러그인으로 배포해 어느 프로젝트에서나 쓰는 오픈 표준 스킬. 폴더명 = `name`(영문 kebab-case), `description`은 한영 키워드 병기, 본문은 한국어. 로컬 저장소나 설치된 플러그인 사본(낡을 수 있다)에 기대지 않고, 이 저장소의 파일이 필요하면 GitHub 최신본을 임시 폴더에 받아 쓴다(`ysm-locate` 블록은 스킬마다 동일).
 - `.agents/skills/<name>/SKILL.md`: 이 저장소에서만 쓰는 스킬의 정본(Codex가 읽는 위치). Claude Code는 `.claude/skills/`를 읽으므로 같은 내용을 복사해 두고, 정본을 고친 뒤 `cp -R .agents/skills/. .claude/skills/`로 맞춘다(`validate.sh`가 일치를 검사한다). 명령은 저장소 루트 기준으로 쓴다.
 - `baseline/`: 프로젝트에 적용하는 저장소 규칙의 정본. 파일 종류별 처리는 `apply.sh` 머리 주석을 따른다. `agents-skeleton.md`는 AGENTS.md가 없을 때의 뼈대, `conditional-rules.md`는 해당 프로젝트가 자기 지침에 옮겨 쓰는 규칙, `dependabot.yml`은 복사해 고쳐 쓰는 표준이다. `repo-settings.sh`는 GitHub 설정을 점검·적용하며 복사하지 않고 `$src`에서 실행한다.
 - `global/`: `agents.md`는 전역 지침의 정본이다. 사용자 승인 후 `apply-global.sh`가 `~/.claude/CLAUDE.md`와 `~/.codex/AGENTS.md`의 마커 구역만 갱신한다. `chat-claude.md`(claude.ai)와 `chat-chatgpt.md`(ChatGPT, 1500자 이내)는 계정 설정에 붙여넣는 대화용 지침이며, `agents.md`와 겹치는 줄은 허용하되 바꿀 때 함께 확인한다. 직업·자기소개 같은 개인 칸은 저장소에 두지 않는다.

@@ -11,12 +11,9 @@ description: Audit and fix user-facing text (UI, CLI, errors) and agent-facing t
 
 <!-- ysm-locate:start -->
 ```sh
-src="${CLAUDE_PLUGIN_ROOT:-}"
-if [ ! -f "$src/baseline/apply.sh" ]; then
-  src="$(mktemp -d)/ysm-skills"
-  gh repo clone yimsemin/ysm-skills "$src" -- --depth 1 -q 2>/dev/null \
-    || git clone --depth 1 -q https://github.com/yimsemin/ysm-skills "$src"
-fi
+src="$(mktemp -d)/ysm-skills"
+gh repo clone yimsemin/ysm-skills "$src" -- --depth 1 -q 2>/dev/null \
+  || git clone --depth 1 -q https://github.com/yimsemin/ysm-skills "$src"
 ```
 <!-- ysm-locate:end -->
 

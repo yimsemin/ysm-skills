@@ -9,16 +9,13 @@ description: Start a brand-new project with the ysm baseline (AGENTS.md, commit-
 
 ## 0. 준비
 
-베이스라인은 이 컴퓨터에 저장소가 있다고 가정하지 않는다. 플러그인으로 설치된 경우 그 경로를, 아니면 원격 저장소를 임시 폴더로 받아 쓴다.
+이 컴퓨터의 저장소 사본이나 설치된 플러그인 사본은 낡았을 수 있으므로, 베이스라인은 GitHub 최신본을 임시 폴더로 받아 쓴다.
 
 <!-- ysm-locate:start -->
 ```sh
-src="${CLAUDE_PLUGIN_ROOT:-}"
-if [ ! -f "$src/baseline/apply.sh" ]; then
-  src="$(mktemp -d)/ysm-skills"
-  gh repo clone yimsemin/ysm-skills "$src" -- --depth 1 -q 2>/dev/null \
-    || git clone --depth 1 -q https://github.com/yimsemin/ysm-skills "$src"
-fi
+src="$(mktemp -d)/ysm-skills"
+gh repo clone yimsemin/ysm-skills "$src" -- --depth 1 -q 2>/dev/null \
+  || git clone --depth 1 -q https://github.com/yimsemin/ysm-skills "$src"
 ```
 <!-- ysm-locate:end -->
 
