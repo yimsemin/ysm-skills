@@ -60,6 +60,6 @@ sh "$src/baseline/apply.sh" --noreply-email .
 ## 5. 검증하고 보고한다
 
 - `git config core.hooksPath`가 `.githooks`이고 `git config user.email`이 noreply인지 확인한다.
-- 이 폴더의 GitHub 원격 저장소가 있으면 `sh "$src/baseline/repo-settings.sh"`로 병합 방식·브랜치 보호·기본 브랜치·보안 설정(공개 저장소의 비밀값 스캔·포크 PR 승인 포함)을 점검하고, 승인받아 `--apply`로 맞춘다. admin 권한이 없으면 스크립트가 건너뛰므로 맞추지 못했다고 보고한다. 저장소가 아직 없으면 사용자가 생성을 요청할 때 함께 한다.
+- 이 폴더의 GitHub 원격 저장소가 있으면 `sh "$src/baseline/repo-settings.sh"`로 병합 방식·브랜치 보호·기본 브랜치·보안 설정(공개 저장소의 비밀값 스캔·포크 PR 승인 포함)을 점검하고, 승인받아 `--apply`로 맞춘다(기본 브랜치는 알려 주기만 한다). admin 권한이 없으면 스크립트가 건너뛰므로 맞추지 못했다고 보고한다. 저장소가 아직 없으면 사용자가 생성을 요청할 때 함께 한다.
 - 매니페스트(`package.json` 등)나 워크플로가 생기면 `$src/baseline/dependabot.yml`을 `.github/dependabot.yml`로 복사해 그 파일 머리의 안내대로 고친다.
 - 만든 파일을 짧게 보고하고, 사용자가 정해야 할 것을 질문으로 남긴다. 첫 커밋과 GitHub 저장소 생성은 사용자가 요청할 때 한다(첫 커밋은 `main`, 제목 예: `chore: initialize project`).

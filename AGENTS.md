@@ -40,10 +40,10 @@ sh tools/test-apply.sh                     # 규칙 적용·점검 회귀 테스
 ## 저장소 규칙
 
 - 이 저장소를 언급하며 새 프로젝트의 기본 셋팅 요청이 오면 `skills/new-project/SKILL.md`를 따른다. 대상은 사용자가 에이전트를 연 작업 폴더이고 이 저장소의 사본이 아니다.
-- Cloudflare 배포·관리는 이 저장소에서만 한다(API 토큰은 이 저장소 `.env`에만 둔다). 대상 저장소의 Pages 배포를 요청받으면 `.agents/skills/deploy-cloudflare-pages/SKILL.md`를 따른다. 기준의 정본은 `docs/cloudflare-pages.md`이며 이 내용은 이 저장소에만 두고 `baseline/`·`global/`·대상 저장소 문서로 복사하지 않는다.
+- Cloudflare 배포·관리는 이 저장소에서만 한다(API 토큰은 환경변수나 이 저장소의 `.env`에 둔다). 대상 저장소의 Pages 배포를 요청받으면 `.agents/skills/deploy-cloudflare-pages/SKILL.md`를 따른다. 기준의 정본은 `docs/cloudflare-pages.md`이며 이 내용은 이 저장소에만 두고 `baseline/`·`global/`·대상 저장소 문서로 복사하지 않는다.
 - 스킬 이름으로 바꾸는 범위를 구분한다. `*-project` 스킬은 그 프로젝트의 파일·설정만, `*-machine` 스킬(`setup-machine`)은 이 컴퓨터의 전역 파일만 바꾼다. 전역 지침 점검·갱신은 사용자가 `setup-machine`을 부를 때만 한다.
 - 전역과 베이스라인에 같은 규칙을 두지 않는다. 판단 기준은 "저장소 없이도 성립하는가"이고, 성립하면 전역이다. 어느 쪽을 고치든 겹치는 문장이 없는지 에이전트가 직접 확인한다.
-- 루트의 `.githooks/`, `.claude/`, `.github/pull_request_template.md`, `.gitignore`, `.editorconfig`, `.gitattributes`, `CLAUDE.md`와 이 파일의 마커 구역은 baseline의 사본이다. 직접 고치지 말고 `baseline/`을 고친 뒤 `sh baseline/apply.sh .`로 갱신한다.
+- 루트의 `.githooks/`, `.claude/settings.json`, `.github/pull_request_template.md`, `.gitignore`, `.editorconfig`, `.gitattributes`, `CLAUDE.md`와 이 파일의 마커 구역은 baseline의 사본이다. 직접 고치지 말고 `baseline/`을 고친 뒤 `sh baseline/apply.sh .`로 갱신한다.
 - 공개 저장소이므로 회사 전용 정보는 어디에도 넣지 않는다.
 - 셸 스크립트의 출력 문구는 [조건부 규칙](baseline/conditional-rules.md)의 "사용자 문구가 있는 프로젝트" 절을 따른다.
 

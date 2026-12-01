@@ -22,7 +22,7 @@ while [ "${1:-}" = "--dry-run" ] || [ "${1:-}" = "--noreply-email" ] || [ "${1:-
 done
 target="${1:-}"
 [ -n "$target" ] || { echo "usage: apply.sh [--dry-run] [--noreply-email] [--check] <target-dir>" >&2; exit 2; }
-[ -d "$target" ] || { echo "not a directory: $target" >&2; exit 2; }
+[ -d "$target" ] || { echo "폴더가 아니다: $target" >&2; exit 2; }
 
 here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/../tools/marker-block.sh"

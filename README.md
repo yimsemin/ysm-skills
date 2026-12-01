@@ -10,7 +10,7 @@
 
 작업할 프로젝트 폴더를 Claude Code나 Codex에서 열고, 아래 예시를 채팅에 붙여 넣으세요. 저장소 주소와 하고 싶은 일만 말하면 에이전트가 맞는 스킬을 고릅니다. 플러그인 없이도 쓸 수 있습니다.
 
-프로젝트 설정에는 Git과 `sh`가 필요합니다(Windows에서는 Git Bash에 포함됩니다).
+프로젝트 설정에는 Git과 `sh`가 필요합니다(Windows에서는 Git Bash에 포함됩니다). GitHub 저장소 설정을 점검하거나, 커밋에 개인 이메일 대신 GitHub의 `noreply` 주소를 쓰도록 설정하려면 로그인한 [GitHub CLI](https://cli.github.com/)(`gh`)도 필요합니다.
 
 ### 새 프로젝트 시작
 

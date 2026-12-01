@@ -1,11 +1,11 @@
 ---
 name: release-project
-description: Decide how a project versions and records changes, and run its whole release procedure - decide version, update CHANGELOG, verify, merge the release PR, create an annotated tag and GitHub Release, and clean up branches - when the user asks for a release. Use for "release", "릴리즈", "릴리스", "버전 올려서 배포", or to decide versioning or CHANGELOG policy; not for a plain merge. 릴리즈 절차 전체 진행, 버전 운영·CHANGELOG 기준 정하기.
+description: Decide how a project versions and records changes, and run its whole release procedure - decide version, update CHANGELOG, verify, merge the release PR, create an annotated tag and GitHub Release, and clean up branches - when the user asks for a release. Use for "release", "릴리즈", "릴리스", "버전 올려서 배포", or to decide versioning or CHANGELOG policy; not for a plain merge. 릴리스 절차 전체 진행, 버전 운영·CHANGELOG 기준 정하기.
 ---
 
 # release-project
 
-버전 운영 방식을 정하거나 점검할 때는 1단계만 하고, **릴리즈를 요청받으면** 절차 전체를 끝까지 진행한다. "병합해줘", "main에 반영해줘"는 릴리즈가 아니다. 릴리즈 요청에는 이 절차에 필요한 푸시·PR·병합·태그 승인이 포함된다. 절차에 없는 작업(force push 등)은 포함되지 않는다.
+버전 운영 방식을 정하거나 점검할 때는 1단계만 하고, **릴리스를 요청받으면** 절차 전체를 끝까지 진행한다. "병합해줘", "main에 반영해줘"는 릴리스가 아니다. 릴리스 요청에는 이 절차에 필요한 푸시·PR·병합·태그 승인이 포함된다. 절차에 없는 작업(force push 등)은 포함되지 않는다.
 
 ## 1. 버전 운영 방식을 확인한다
 
@@ -25,12 +25,12 @@ description: Decide how a project versions and records changes, and run its whol
 
 - 마지막 태그 이후 변경이 프로젝트가 약속한 호환 범위(CLI 옵션, 설정·저장 파일 형식, 스킬 호출 방식처럼 사용자가 의존하는 것)에 주는 영향으로 SemVer 증분을 정한다. 호환을 깨면 major, 기능 추가는 minor, 수정은 patch. `0.x`의 호환성 변경과 태그 형식은 프로젝트 규칙을 따른다. 사용자가 버전을 줬으면 그대로 쓰고, 애매하면 권장안과 함께 묻는다.
 - 변경 이력에는 새 기능, 달라진 동작, 체감되는 오류 수정, 호환성·보안 변경만 쓴다. 여러 커밋은 사용자가 보게 될 결과 한 줄로 합치고, 업데이트 후 할 일이 있으면 함께 쓴다. 프로젝트 형식이 없으면 Added·Changed·Fixed·Removed로 나눈다.
-- CHANGELOG를 쓰면 `[Unreleased]`를 `[X.Y.Z] - 릴리즈 날짜`로 바꾸고 새 `[Unreleased]`를 위에 둔다. 마지막 태그 이후 커밋과 대조해 빠진 항목을 채운다.
-- 버전 파일과 CHANGELOG 변경은 릴리즈 준비 커밋 하나로 한다(`chore(release): vX.Y.Z`). 작업 브랜치(`chore/release-vX.Y.Z`)에서 `develop`으로 PR을 연다. `develop`이 없으면 PR 대상은 `main`이다. 이 경우 유효한 직행 선언이 있는 프로젝트는 `main`에 직접 커밋할 수 있다.
+- CHANGELOG를 쓰면 `[Unreleased]`를 `[X.Y.Z] - 릴리스 날짜`로 바꾸고 새 `[Unreleased]`를 위에 둔다. 마지막 태그 이후 커밋과 대조해 빠진 항목을 채운다.
+- 버전 파일과 CHANGELOG 변경은 릴리스 준비 커밋 하나로 한다(`chore(release): vX.Y.Z`). 작업 브랜치(`chore/release-vX.Y.Z`)에서 `develop`으로 PR을 연다. `develop`이 없으면 PR 대상은 `main`이다. 이 경우 유효한 직행 선언이 있는 프로젝트는 `main`에 직접 커밋할 수 있다.
 
 ## 4. 검증한다
 
-프로젝트의 테스트·빌드·검증 명령(`AGENTS.md`의 "실행과 검증")을 새로 실행하고 출력 전체를 읽는다. 실패하면 릴리즈를 멈추고 원인을 보고한다.
+프로젝트의 테스트·빌드·검증 명령(`AGENTS.md`의 "실행과 검증")을 새로 실행하고 출력 전체를 읽는다. 실패하면 릴리스를 멈추고 원인을 보고한다.
 
 ## 5. 반영한다
 
@@ -42,4 +42,4 @@ description: Decide how a project versions and records changes, and run its whol
 ## 6. 마무리 확인
 
 - 로컬과 원격이 일치하고 미커밋 변경이 없는지, 태그가 원격에 있고 annotated인지(`git cat-file -t <태그>`가 `tag`), Release가 있는지, 쓰고 있는 버전 파일·CHANGELOG·태그가 같은 버전인지 확인한다.
-- 보고는 "한 일 / 확인하지 못한 것 / 하지 않은 것"으로 나누고, 만든 버전·태그·릴리즈 링크를 첫 줄에 쓴다.
+- 보고는 "한 일 / 확인하지 못한 것 / 하지 않은 것"으로 나누고, 만든 버전·태그·릴리스 링크를 첫 줄에 쓴다.
