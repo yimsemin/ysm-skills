@@ -89,16 +89,33 @@ for rel in $(list seed); do
   if [ ! -e "$dst" ]; then echo "CREATED $rel"; copy "$src" "$dst"
   elif cmp -s "$src" "$dst"; then echo "SAME $rel"
   elif [ "$rel" = ".gitignore" ]; then
-    added=0
+    # 뒤의 줄이 앞을 덮으므로 빠진 규칙은 맨 앞에, 예외(!)는 맨 뒤에 넣어 프로젝트의 예외를 지킨다.
+    rules=""; exceptions=""
     while IFS= read -r line; do
       [ -n "$line" ] || continue
       case "$line" in \#*) continue ;; esac
-      if ! grep -qxF -- "$line" "$dst"; then
-        [ "$dry" = 1 ] || printf '%s\n' "$line" >> "$dst"
-        added=1
-      fi
+      grep -qxF -- "$line" "$dst" && continue
+      case "$line" in
+        !*) exceptions="$exceptions$line
+" ;;
+        *) rules="$rules$line
+" ;;
+      esac
     done < "$src"
-    [ "$added" = 1 ] && echo "APPENDED $rel" || echo "SAME $rel"
+    if [ -z "$rules$exceptions" ]; then echo "SAME $rel"
+    else
+      echo "APPENDED $rel"
+      if [ "$dry" = 0 ]; then
+        merged="$(mktemp)"
+        { printf '%s' "$rules"
+          cat "$dst"
+          [ -z "$(tail -c 1 "$dst")" ] || echo
+          printf '%s' "$exceptions"
+        } > "$merged"
+        cat "$merged" > "$dst"
+        rm -f "$merged"
+      fi
+    fi
   else echo "DIFFERS $rel"
   fi
 done

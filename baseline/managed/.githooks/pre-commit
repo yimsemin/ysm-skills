@@ -44,7 +44,7 @@ esac
 
 # 검사할 변경을 읽지 못하면 통과시키지 않는다.
 unreadable() { echo "staged 변경을 읽지 못해 비밀값을 검사할 수 없다. 커밋하지 않는다." >&2; exit 1; }
-files="$(git diff --cached --name-only --diff-filter=ACM)" || unreadable
+files="$(git diff --cached --name-only --diff-filter=ACMR)" || unreadable
 bad_files="$(printf '%s\n' "$files" | grep -E '(^|/)(\.env(\..+)?|id_rsa|id_ed25519|[^/]+\.(pem|key|p12|pfx))$' | grep -vE '\.env\.(example|sample)$')"
 if [ -n "$bad_files" ]; then
   echo "비밀 파일로 보이는 파일은 커밋할 수 없다:" >&2
@@ -53,7 +53,7 @@ if [ -n "$bad_files" ]; then
   exit 1
 fi
 
-pattern='(ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)'
+pattern='(ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|(^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)'
 # 텍스트 변환기(예: Git for Windows의 PDF 변환)가 실패하면 diff 전체가 멈추므로 쓰지 않는다.
 changes="$(git diff --cached -U0 --no-color --no-ext-diff --no-textconv)" || unreadable
 hits="$(printf '%s\n' "$changes" | grep -aE '^\+[^+]' | grep -aE "$pattern")"

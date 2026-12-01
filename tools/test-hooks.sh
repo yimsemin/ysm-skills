@@ -67,6 +67,16 @@ echo '*.bin diff=broken' > .git/info/attributes
 echo "k=ghp_$(printf 'a%.0s' $(seq 1 30))" > s.txt; echo x > b.bin; git add s.txt b.bin
 expect 1 "텍스트 변환이 실패해도 비밀값 커밋 차단" git commit -q -m "chore: add s"
 git rm -q --cached s.txt b.bin; rm s.txt b.bin .git/info/attributes
+echo "k=sk-proj-$(printf 'a%.0s' $(seq 1 30))" > s.txt; git add s.txt
+expect 1 "sk- 형식 API 키 커밋 차단" git commit -q -m "chore: add s"
+git rm -q --cached s.txt; rm s.txt
+echo 'risk-assessment-and-mitigation-plan task-list-item-checkbox-wrapper' > s.txt; git add s.txt
+expect 0 "단어 속 sk-는 허용" git commit -q -m "docs: add words"
+git reset -q; rm -f s.txt
+echo plain > r.txt; git add r.txt; git commit -q -m "chore: add r"
+git mv r.txt .env
+expect 1 ".env로 이름 바꾼 커밋 차단" git commit -q -m "chore: rename to env"
+git reset -q; rm -f .env; git checkout -q r.txt
 
 # pre-push
 expect 0 "작업 브랜치 푸시 허용" git push -q origin feat/x
@@ -113,6 +123,19 @@ mkdir -p "$tmp/o/.git/hooks"; echo '#!/bin/sh' > "$tmp/o/.git/hooks/pre-push"
 expect 0 ".git/hooks의 훅이 꺼진다고 안내" off "$tmp/o"
 rm "$tmp/o/.git/hooks/pre-push"; git -C "$tmp/o" config core.hooksPath .husky/_
 expect 0 "다른 core.hooksPath의 훅이 꺼진다고 안내" off "$tmp/o"
+
+# apply.sh: .gitignore에 줄을 더해도 기존 규칙과 예외(!)가 유지된다.
+git init -q -b main "$tmp/g"
+printf '!.env.sample\nkeep.log' > "$tmp/g/.gitignore"
+sh "$root/baseline/apply.sh" "$tmp/g" >/dev/null
+ignored() { git -C "$tmp/g" check-ignore -q --no-index "$1"; }
+expect 0 "마지막 줄바꿈이 없던 기존 규칙 보존" ignored keep.log
+expect 0 "빠진 .env 규칙 추가" ignored .env.local
+expect 1 "추가한 규칙이 기존 예외를 덮지 않음" ignored .env.sample
+expect 1 ".env.example은 무시하지 않음" ignored .env.example
+printf '.env*\n' > "$tmp/g/.gitignore"
+sh "$root/baseline/apply.sh" "$tmp/g" >/dev/null
+expect 1 "기존 넓은 규칙 뒤에도 .env.example 예외 추가" ignored .env.example
 
 [ "$fail" = 0 ] && echo "OK"
 exit "$fail"
