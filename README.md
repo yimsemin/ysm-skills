@@ -8,7 +8,7 @@
 
 ## 시작하기
 
-작업할 프로젝트 폴더를 Claude Code나 Codex에서 열고, 아래 예시를 채팅에 붙여 넣으세요. 저장소 이름과 하고 싶은 일만 말하면 에이전트가 맞는 스킬을 고릅니다. 플러그인 없이도 쓸 수 있습니다.
+작업할 프로젝트 폴더를 Claude Code나 Codex에서 열고, 아래 예시를 채팅에 붙여 넣으세요. 저장소 주소와 하고 싶은 일만 말하면 에이전트가 맞는 스킬을 고릅니다. 플러그인 없이도 쓸 수 있습니다.
 
 프로젝트 설정에는 Git과 `sh`가 필요합니다(Windows에서는 Git Bash에 포함됩니다).
 
@@ -17,30 +17,30 @@
 빈 폴더에서 요청하세요. 에이전트가 무엇을 만들지 확인하고 공통 규칙과 Git 설정을 적용합니다.
 
 ```text
-ysm-skills 저장소를 참고해서 새 프로젝트 기본 설정을 해줘.
+https://github.com/yimsemin/ysm-skills 저장소를 참고해서 새 프로젝트 기본 설정을 해줘.
 ```
 
-[`new-project`](skills/new-project/SKILL.md) 스킬이 사용됩니다.
+`new-project` 스킬이 사용됩니다.
 
 ### 기존 프로젝트 점검·갱신
 
 처음 적용할 때와 이미 적용한 규칙을 갱신할 때 모두 아래처럼 요청하세요. 에이전트가 먼저 바뀔 파일과 설정을 보여 주고, 승인한 항목만 적용합니다.
 
 ```text
-ysm-skills 저장소를 참고해서 이 프로젝트의 공통 규칙을 점검해줘.
+https://github.com/yimsemin/ysm-skills 저장소를 참고해서 이 프로젝트의 공통 규칙을 점검해줘.
 ```
 
-[`adopt-project`](skills/adopt-project/SKILL.md) 스킬이 사용됩니다.
+`adopt-project` 스킬이 사용됩니다.
 
 ### 이 컴퓨터의 작업 지침 점검·갱신
 
 어느 폴더에서든 요청할 수 있습니다. 에이전트가 이 컴퓨터의 전역 지침을 GitHub 최신본과 비교하고, 승인하면 지침 파일을 백업한 뒤 공통 구역만 갱신합니다.
 
 ```text
-ysm-skills 저장소를 참고해서 이 컴퓨터의 작업 지침을 점검해줘.
+https://github.com/yimsemin/ysm-skills 저장소를 참고해서 이 컴퓨터의 작업 지침을 점검해줘.
 ```
 
-[`setup-machine`](skills/setup-machine/SKILL.md) 스킬이 사용됩니다.
+`setup-machine` 스킬이 사용됩니다.
 
 ## 적용하면 무엇이 바뀌나요?
 
@@ -52,12 +52,16 @@ ysm-skills 저장소를 참고해서 이 컴퓨터의 작업 지침을 점검해
 
 | 하고 싶은 일 | 스킬 |
 | --- | --- |
-| README 작성·개선, 문서의 오류·중복 점검 | [write-readme](skills/write-readme/SKILL.md), [audit-docs](skills/audit-docs/SKILL.md) |
-| 코드·테스트 정리, 화면·오류 문구 점검 | [tidy-code](skills/tidy-code/SKILL.md), [audit-messages](skills/audit-messages/SKILL.md) |
-| 프로젝트 릴리스, 해결 방법을 다른 프로젝트와 공유 | [release-project](skills/release-project/SKILL.md), [share-lesson](skills/share-lesson/SKILL.md) |
-| 화풍과 캐릭터가 일관된 리소그래프풍 일러스트 제작 | [riso-illustration](skills/riso-illustration/SKILL.md) |
+| README 작성·개선, 문서의 오류·중복 점검 | `write-readme`, `audit-docs` |
+| 코드·테스트 정리, 화면·오류 문구 점검 | `tidy-code`, `audit-messages` |
+| 프로젝트 릴리스, 해결 방법을 다른 프로젝트와 공유 | `release-project`, `share-lesson` |
+| 화풍과 캐릭터가 일관된 리소그래프풍 일러스트 제작 | `riso-illustration` |
 
-표에서 하고 싶은 일을 골라 “ysm-skills 저장소를 참고해서 ~해줘”라고 요청해 보세요.
+표에서 하고 싶은 일을 골라 아래처럼 요청해 보세요.
+
+```text
+https://github.com/yimsemin/ysm-skills 저장소를 참고해서 이 프로젝트의 README를 처음 보는 사람 기준으로 고쳐줘.
+```
 
 **Cloudflare Pages 배포**는 `ysm-skills`를 내려받은 폴더에서 에이전트를 열고, 배포할 GitHub 저장소 주소를 알려 주세요. 필요한 API 토큰 권한과 보관 위치를 먼저 확인하세요. [Cloudflare Pages 배포 안내](docs/cloudflare-pages.md#토큰)
 
