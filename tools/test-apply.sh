@@ -26,7 +26,7 @@ expect() {
 
 baseline() { sh "$root/baseline/apply.sh" "$@"; }
 global() { sh "$root/global/apply-global.sh" "$@" --home "$fixture_home"; }
-protect() { env PATH="$tmp/bin:$PATH" sh "$root/baseline/repo-settings.sh" --apply example/fixture; }
+protect() { env PATH="$tmp/bin:$PATH" sh "$root/baseline/repo-settings.sh" --apply "$@" example/fixture; }
 
 project="$tmp/project"
 mkdir "$project"
@@ -48,6 +48,24 @@ printf '%s' '프로젝트 고유 지침' > "$tmp/outside"
 tail -n 1 "$project/AGENTS.md" > "$tmp/footer"
 expect 0 "정상 갱신 후 줄바꿈까지 마커 밖 내용 보존" cmp "$tmp/outside" "$tmp/footer"
 expect 0 "갱신 후 프로젝트 지침이 있어도 CURRENT" baseline --check "$project"
+
+# Simulate Git refusing an unnecessary .git/config write.
+touch "$project/.git/config.lock"
+expect 0 "같은 hooksPath는 다시 쓰지 않음" baseline "$project"
+rm "$project/.git/config.lock"
+
+printf '%s\n' '#!/bin/sh' '# Project-specific check' > "$project/.githooks/pre-commit"
+printf '%s\n' '# Project PR template' > "$project/.github/pull_request_template.md"
+printf '%s\n' '# Project workflow' > "$project/.github/workflows/ysm-contribution.yml"
+git -C "$project" add .githooks .github
+git -C "$project" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm "chore: add project policies"
+expect 0 "전용 파일이 있는 저장소에 일반 적용" baseline "$project"
+expect 0 "커밋된 전용 훅 보존" grep -Fx '# Project-specific check' "$project/.githooks/pre-commit"
+expect 0 "커밋된 전용 PR 양식 보존" grep -Fx '# Project PR template' "$project/.github/pull_request_template.md"
+expect 0 "커밋된 전용 워크플로 보존" grep -Fx '# Project workflow' "$project/.github/workflows/ysm-contribution.yml"
+expect 1 "보존한 전용 파일은 CURRENT가 아님" baseline --check "$project"
+expect 0 "검토한 전용 훅의 명시적 전환" baseline --replace-hooks "$project"
+expect 0 "전환한 훅이 표준과 동일함" cmp "$root/baseline/managed/.githooks/pre-commit" "$project/.githooks/pre-commit"
 
 mkdir "$tmp/broken"
 printf '%s\n' '<!-- ysm-baseline:start rev=1 -->' '프로젝트 고유 지침' > "$tmp/broken/AGENTS.md"
@@ -102,7 +120,7 @@ export FIXTURE_WORKFLOW_HASH="$(git hash-object "$root/baseline/managed/.github/
 cat > "$tmp/bin/gh" <<'SH'
 #!/bin/sh
 case "$*" in
-  'api repos/example/fixture --jq '*) printf 'true\ttrue\tfalse\tfalse\tPR_TITLE\tPR_BODY\tfalse\tmain\tprivate\tfalse\tnone\tnone\n' ;;
+  'api repos/example/fixture --jq '*) printf 'true\ttrue\tfalse\tfalse\tPR_TITLE\tPR_BODY\tmain\tprivate\tfalse\tnone\tnone\n' ;;
   'api repos/example/fixture/branches/develop') exit 1 ;;
   'api -H Accept: application/vnd.github.raw repos/example/fixture/contents/AGENTS.md')
     [ "${FIXTURE_DIRECT:-0}" = 1 ] && echo '<!-- ysm:direct-main -->'
@@ -124,6 +142,7 @@ case "$*" in
     jq -r "$4" "$FIXTURE_DIR/protection.json"
     ;;
   'api -X PUT repos/example/fixture/branches/main/protection --input -') cat > "$FIXTURE_DIR/payload" ;;
+  'api -X PATCH repos/example/fixture/branches/main/protection/required_status_checks --input -') cat > "$FIXTURE_DIR/checks" ;;
   *) echo "unexpected gh call" >&2; exit 1 ;;
 esac
 SH
@@ -171,11 +190,22 @@ expect 0 "main 직행 설정에는 PR 필수 검사를 추가하지 않음" jq -
 
 export FIXTURE_DIRECT=0
 rm "$tmp/payload"
-expect 1 "PR 필수 브랜치는 첫 기여 검사 전까지 미완료" protect
-expect 1 "첫 기여 검사 전에는 브랜치 보호 PUT 없음" test -e "$tmp/payload"
+expect 1 "첫 성공 전에는 기여 검사 등록 보류" protect --only contribution
+expect 1 "첫 성공 전에는 필수 검사 PATCH 없음" test -e "$tmp/checks"
 export FIXTURE_WORKFLOW_MISSING=1
-expect 1 "워크플로 미배포는 원격 정책 미완료" protect
-expect 1 "워크플로 미배포 시 기존 브랜치 보호 설정을 유지" test -e "$tmp/payload"
+expect 0 "워크플로와 별도로 브랜치 보호 적용" protect --only protection
+expect 0 "브랜치 보호에서 기존 필수 검사 보존" jq -e '
+  .enforce_admins and (.required_status_checks.contexts == ["ci", "lint", "legacy"])
+  and (.required_pull_request_reviews.required_approving_review_count == 1)
+' "$tmp/payload"
+
+rm "$tmp/payload"
+export FIXTURE_WORKFLOW_MISSING=0 FIXTURE_WORKFLOW_NO_RUN=0
+expect 0 "기여 검사만 별도로 등록" protect --only contribution
+expect 1 "기여 검사만 등록할 때 브랜치 보호 PUT 없음" test -e "$tmp/payload"
+expect 0 "기여 검사 등록 시 기존 상태 검사 보존" jq -e '
+  .strict and (.checks | map(.context) == ["ci", "lint", "legacy", "ysm-contribution-policy"])
+' "$tmp/checks"
 
 [ "$fail" = 0 ] && echo "OK"
 exit "$fail"

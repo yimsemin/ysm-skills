@@ -18,7 +18,7 @@
 | 프로젝트 공통 설정 적용·점검 | 아래 공통 항목을 한 번에 점검하고 적용한다. 빈 폴더에는 기본 파일을 만들고, 기존 프로젝트에는 차이와 충돌을 먼저 보여 준 뒤 승인된 항목을 갱신한다. | 대상 프로젝트와 GitHub 저장소 설정 | [`adopt-project`](../skills/adopt-project/SKILL.md) |
 | [프로젝트 공통 지침](../baseline/project-standard.md) | Git 협업과 보안 등 협업자가 공유할 최소 기준과 프로젝트별 설정 범위를 정한다. `AGENTS.md`가 없으면 [뼈대](../baseline/agents-skeleton.md)에서 만든다. | 프로젝트 `AGENTS.md`의 `ysm-baseline` 구역 | `adopt-project` |
 | [Git 훅](../baseline/managed/.githooks) | 로컬 커밋·푸시에서 AI 표식·트레일러 제거, 제목 형식, 비밀값, 보호 브랜치·태그 규칙을 검사한다. `noreply` 이메일은 설정한 클론에서 검사한다. | 프로젝트 `.githooks/`와 로컬 Git의 `core.hooksPath` | `adopt-project` |
-| [GitHub 기여 검사](../baseline/managed/.github/workflows/ysm-contribution.yml) | PR의 작업 브랜치 이름과 제목·본문·커밋 메시지의 AI 표식·트레일러를 확인한다. 작성자에 따른 AI 검사 예외는 없다. | 프로젝트 GitHub Actions와 PR이 필요한 보호 브랜치 | [기여 검사 적용](../baseline/project-standard.md#기여-검사-적용) |
+| [GitHub 기여 검사](../baseline/managed/.github/workflows/ysm-contribution.yml) | PR 제목의 형식과 대상 브랜치 언어 기준, 제목·본문과 포함 커밋의 AI 표식·트레일러를 확인한다. 작성자에 따른 AI 검사 예외는 없다. | 프로젝트 GitHub Actions와 PR이 필요한 보호 브랜치 | [기여 검사 적용](../baseline/project-standard.md#기여-검사-적용) |
 | [PR 템플릿](../baseline/managed/.github/pull_request_template.md) | PR 작성에 쓰는 공통 양식을 복사해 갱신한다. | 프로젝트 `.github/pull_request_template.md` | `adopt-project` |
 | [초기 설정 파일](../baseline/seed) | `.gitignore`, `.editorconfig`, `.gitattributes`, `.claude/settings.json`, `CLAUDE.md`를 만든다. 기존 파일의 차이를 알리고 `.gitignore`에는 빠진 규칙을 추가한다. | 프로젝트의 각 설정 파일 | `adopt-project` |
 | [Dependabot 설정](../baseline/dependabot.yml) | 매니페스트나 워크플로가 있는 활성 저장소에 적용한다. 업데이트 주기, PR 묶음과 한도는 공통 기준을 따르고 패키지 생태계와 경로는 프로젝트에 맞춘다. | 프로젝트 `.github/dependabot.yml` | `adopt-project` |

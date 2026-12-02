@@ -49,39 +49,29 @@ jobs:
             `(assisted|authored|generated)-by:[ \\t]*(${botCredit}|${productCredit})[.!]?[ \\t]*$|` +
             `(🤖[ \\t]*)?generated (with|by) (${productCredit})[.!]?[ \\t]*$|claude-session:)`, 'im');
 
-          async function allowedBranch(pr) {
-            const head = pr.head.ref;
-            const defaults = ['main', pr.base.repo.default_branch];
-            const sync = pr.head.repo?.full_name === pr.base.repo.full_name &&
-              ((head === 'develop' && defaults.includes(pr.base.ref)) ||
-               (defaults.includes(head) && pr.base.ref === 'develop'));
-            if (sync || /^(feat|fix|docs|chore|ci)\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(head) ||
-                (pr.user.login === 'dependabot[bot]' && head.startsWith('dependabot/'))) return true;
+          const titlePrefix = /^(feat|fix|perf|refactor|docs|test|build|ci|chore|style|revert)(\([a-z0-9._-]+\))?!?: /;
+          function hasTitleMarker(title) {
+            return marker.test(title) || marker.test(title.replace(titlePrefix, ''));
+          }
 
-            // Read approved exceptions from the target commit, never from a proposed PR change.
-            const file = await get(`${repo}/contents/.github/ysm-contribution.json?ref=${pr.base.sha}`, true);
-            if (!file) return false;
-            let config;
-            try {
-              if (file.encoding !== 'base64') throw new Error();
-              config = JSON.parse(Buffer.from(file.content, 'base64').toString('utf8'));
-            } catch {
-              throw new Error('.github/ysm-contribution.json을 읽을 수 없습니다.');
+          async function checkTitle(pr) {
+            if (hasTitleMarker(pr.title)) throw new Error('PR 제목에서 AI 표식을 제거하세요.');
+            if (!titlePrefix.test(pr.title) || !/^\S/.test(pr.title.replace(titlePrefix, ''))) {
+              throw new Error('PR 제목을 <type>(<선택 scope>): <요약> 형식으로 입력하세요. 예: docs: Update project rules');
             }
-            const prefix = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-            if (!config || Array.isArray(config) || typeof config !== 'object' ||
-                Object.keys(config).some(key => !['branchPrefixes', 'botBranches'].includes(key))) {
-              throw new Error('.github/ysm-contribution.json에 지원하지 않는 설정이 있습니다.');
+            if (pr.user.login === 'dependabot[bot]' && pr.user.type === 'Bot') return;
+            if (/^chore\(release\): v[0-9]/.test(pr.title)) return;
+
+            const file = await get(`${repo}/contents/AGENTS.md?ref=${pr.base.sha}`, true);
+            if (!file) return;
+            if (file.encoding !== 'base64') throw new Error('대상 브랜치의 AGENTS.md를 읽을 수 없습니다.');
+            const guidelines = Buffer.from(file.content, 'base64').toString('utf8');
+            const lang = guidelines.match(/^<!-- ysm:commit-lang=([a-z]+) -->/m)?.[1];
+            const nonAscii = /[^ -~]/.test(pr.title);
+            if ((lang === 'ko' && !nonAscii) || (lang === 'en' && nonAscii)) {
+              const language = lang === 'ko' ? '한국어' : '영어';
+              throw new Error(`대상 브랜치의 ysm:commit-lang=${lang} 선언에 따라 PR 제목을 ${language}로 입력하세요.`);
             }
-            const { branchPrefixes = [], botBranches = {} } = config;
-            if (!Array.isArray(branchPrefixes) || !branchPrefixes.every(v => typeof v === 'string' && prefix.test(v)) ||
-                !botBranches || Array.isArray(botBranches) || typeof botBranches !== 'object' ||
-                !Object.entries(botBranches).every(([login, v]) => /^[a-z0-9][a-z0-9-]*(\[bot\])?$/i.test(login) && typeof v === 'string' && prefix.test(v))) {
-              throw new Error('branchPrefixes와 botBranches의 브랜치 접두사를 확인하세요.');
-            }
-            const namespace = head.split('/')[0];
-            return head.includes('/') && (branchPrefixes.includes(namespace) ||
-              (Object.hasOwn(botBranches, pr.user.login) && botBranches[pr.user.login] === namespace));
           }
 
           const sha = /^[a-f0-9]{40}$/;
@@ -102,7 +92,9 @@ jobs:
               for (const { sha: id, commit } of batch) {
                 if (!sha.test(id) || seen.has(id)) throw new Error('커밋 목록이 일부만 조회되었습니다.');
                 seen.add(id);
-                if (marker.test(commit.message)) throw new Error('커밋 메시지에서 AI 표식과 트레일러를 제거하세요.');
+                if (marker.test(commit.message) || hasTitleMarker(commit.message.split(/\r?\n/, 1)[0])) {
+                  throw new Error(`커밋 ${id.slice(0, 12)}의 메시지에서 AI 표식과 트레일러를 제거하세요.`);
+                }
               }
             }
             if (seen.size !== expected || !seen.has(head)) {
@@ -118,12 +110,8 @@ jobs:
             if (pr.head.sha !== event.head.sha || pr.base.ref !== event.base.ref || !sha.test(pr.base.sha)) {
               throw new Error('PR이 변경되었습니다. 최신 검사 결과를 확인하세요.');
             }
-            if (!(await allowedBranch(pr))) {
-              throw new Error('작업 브랜치에는 공통 형식(feat/, fix/, docs/, chore/, ci/ + kebab-case) 또는 프로젝트가 승인한 이름을 사용하세요.');
-            }
-            if (marker.test(`${pr.title}\n${pr.body ?? ''}`)) {
-              throw new Error('PR 제목과 본문에서 AI 표식과 트레일러를 제거하세요.');
-            }
+            if (marker.test(pr.body ?? '')) throw new Error('PR 본문에서 AI 표식과 트레일러를 제거하세요.');
+            await checkTitle(pr);
             await checkCommits(pr.head.sha, pr.base.sha, pr.commits, api);
           }
           JS

@@ -7,8 +7,7 @@
 #   --noreply-email: gh 로그인 계정의 GitHub noreply 주소를 이 프로젝트의 커밋 이메일로 설정하고
 #                    pre-commit이 검사하게 한다(새 프로젝트용).
 # 파일 종류:
-#   managed/ 관리 파일(훅, PR 템플릿). 프로젝트가 고치지 않으므로 정본으로 교체한다.
-#            단 git에 커밋되지 않은 변경이 있으면 교체하지 않고 DIFFERS로 알린다(되돌릴 수 없으므로).
+#   managed/ 관리 파일(훅, PR 템플릿, 기여 검사). 커밋된 이전 표준 사본만 자동 갱신한다.
 #   seed/    시드 파일. 없을 때만 만들고, 다르면 DIFFERS로 알린다(.gitignore만 빠진 줄을 추가).
 #   agents-block.md  AGENTS.md의 마커 구역. 통째로 교체하고 시작 마커에 rev(이 파일의 체크섬)를 기록한다.
 # 출력(한 줄에 하나): CREATED|SAME|UPDATED|DIFFERS|APPENDED|INFO <경로 또는 메시지>
@@ -74,6 +73,15 @@ clean() {
     git -C "$target" diff --quiet -- "$1" &&
     git -C "$target" diff --cached --quiet HEAD -- "$1" 2>/dev/null
 }
+known_managed() {
+  committed="$(git -C "$target" show "HEAD:$1" 2>/dev/null | git -C "$here" hash-object --stdin)" || return 1
+  grep -qxF "$1 $committed" "$here/managed-history.txt"
+}
+replaceable() {
+  clean "$1" || return 1
+  case "$1" in .githooks/*) [ "$hook_mode" = replace ] && return 0 ;; esac
+  known_managed "$1"
+}
 
 # 기존 훅의 실행 경로를 바꾸기 전에 이관 여부를 확인한다.
 defer_hooks=0
@@ -99,7 +107,7 @@ if [ "$old" != .githooks ]; then
   for src in "$here"/managed/.githooks/*; do
     rel=".githooks/${src##*/}"
     dst="$target/$rel"
-    if [ -e "$dst" ] && ! cmp -s "$src" "$dst" && ! clean "$rel"; then
+    if [ -L "$dst" ] || { [ -e "$dst" ] && ! cmp -s "$src" "$dst" && ! replaceable "$rel"; }; then
       echo "DIFFERS $rel (훅 전환 전에 기존 변경을 확인한다)"
       defer_hooks=1
     fi
@@ -110,15 +118,13 @@ fi
 for rel in $(list managed); do
   case "$rel" in .githooks/*) [ "$defer_hooks" = 0 ] || continue ;; esac
   src="$here/managed/$rel"; dst="$target/$rel"
-  if [ ! -e "$dst" ]; then echo "CREATED $rel"; copy "$src" "$dst"
+  if [ -L "$dst" ]; then echo "DIFFERS $rel (기존 링크를 보존한다)"
+  elif [ ! -e "$dst" ]; then echo "CREATED $rel"; copy "$src" "$dst"
   elif cmp -s "$src" "$dst"; then echo "SAME $rel"
-  elif clean "$rel"; then
+  elif replaceable "$rel"; then
     echo "UPDATED $rel"
-    case "$rel" in
-      .githooks/*) echo "INFO $rel: 교체되는 훅에 프로젝트 전용 검사가 있었는지 이전 내용(git show HEAD:$rel)과 비교한다. 전용 푸시 검사만 .githooks/pre-push.local 로 옮기고, 옛 베이스라인이나 정본과 겹치는 검사는 옮기지 않는다" ;;
-    esac
     copy "$src" "$dst"
-  else echo "DIFFERS $rel (관리 파일인데 커밋되지 않은 변경이 있다)"
+  else echo "DIFFERS $rel (프로젝트 변경을 보존한다)"
   fi
 done
 
@@ -193,15 +199,18 @@ if [ "$defer_hooks" = 1 ]; then
   [ "$noreply" = 0 ] || echo "INFO noreply-email SKIPPED: 훅 이관 뒤 적용한다"
   exit 0
 fi
-if [ "$dry" = 0 ]; then
-  [ -d "$target/.githooks" ] && chmod +x "$target"/.githooks/* 2>/dev/null || true
-  git -C "$target" config core.hooksPath .githooks
-fi
+[ "$dry" = 1 ] || [ "$old" = .githooks ] || git -C "$target" config --local core.hooksPath .githooks
 # git에 실행 권한(100755) 없이 기록된 훅은 macOS에서 실행되지 않는다. core.filemode=false(Windows)에서는
 # chmod가 git에 남지 않으므로 인덱스에 직접 기록한다. 이미 추적 중인 파일은 권한만 바꾸고 내용은 스테이지하지 않는다.
 filemode="$(git -C "$target" config --bool core.filemode 2>/dev/null || true)"
 for rel in $(list managed); do
   case "$rel" in .githooks/*) ;; *) continue ;; esac
+  dst="$target/$rel"
+  [ -f "$dst" ] && [ ! -L "$dst" ] || continue
+  src="$here/managed/$rel"
+  if ! cmp -s "$src" "$dst" && ! known_managed "$rel" &&
+    ! git -C "$target" show ":$rel" 2>/dev/null | cmp -s "$src" -; then continue; fi
+  [ "$dry" = 1 ] || chmod +x "$dst"
   entry="$(git -C "$target" ls-files -s -- "$rel" 2>/dev/null || true)"
   case "$entry" in
     100644*) oid="$(printf '%s' "$entry" | cut -d' ' -f2)" ;;

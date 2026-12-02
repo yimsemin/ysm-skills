@@ -1,0 +1,15 @@
+# Repository-relative path and Git blob ID of each released managed file.
+.githooks/commit-msg f154cdc9593d4369247f5af99fd7c72a2ea3efc5
+.githooks/commit-msg d011823c9c2e88614bdb46ce20da13086112b5e8
+.githooks/commit-msg 5278902bfa0e2f87b4dcfac0db5dd4290c1da4c9
+.githooks/pre-commit 13ac9e49bb8557631be4309e22d802f0220c68a7
+.githooks/pre-commit c368c554a552c8d3bc65e606587ff7e1546168e1
+.githooks/pre-commit d5bb063ec869865c6d05f56ab69d18c27d418a3f
+.githooks/pre-commit 84d5f5dc771da630741993451c1728a7d90f50c2
+.githooks/pre-commit d878b41f3c22d9f8bb790dcf85cab6dbbf4c9317
+.githooks/pre-push e8b0776a278f6bba2a0d4af490b07e431645d987
+.githooks/pre-push 8e05c25b949e9d010743ba8735fcbe1943caafb7
+.githooks/pre-push 064e83d5645adc4260d0c1dc9f378801bf3c39d9
+.github/pull_request_template.md a79e5bb08dc17f86baf36192e5bec1090b9f3669
+.github/workflows/ysm-contribution.yml 557c14b430e9d3b921052a7dc478c447d8d63bbe
+.github/workflows/ysm-contribution.yml 19aa6006ba2218f8cac94f3f7750f7804a296fd6

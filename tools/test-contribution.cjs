@@ -31,8 +31,9 @@ function check(overrides = {}, commits = [commit('fix: clean change')], options 
     const data = commits.slice((page - 1) * 100, page * 100);
     if (url.pathname.includes('/contents/')) {
       assert.equal(url.searchParams.get('ref'), baseSha);
-      if (options.config === undefined) return { ok: false, status: 404 };
-      return { ok: true, json: async () => ({ encoding: 'base64', content: Buffer.from(JSON.stringify(options.config)).toString('base64') }) };
+      assert.ok(url.pathname.endsWith('/AGENTS.md'));
+      if (options.guidelines === undefined) return { ok: false, status: 404 };
+      return { ok: true, json: async () => ({ encoding: 'base64', content: Buffer.from(options.guidelines).toString('base64') }) };
     }
     if (url.pathname.includes('/compare/')) {
       assert.ok(options.queue || pr.commits > 250);
@@ -52,14 +53,15 @@ test('allows human coauthors and ordinary mentions of products or emojis', async
 
 test('rejects AI attribution in both the PR title and body', async () => {
   await assert.rejects(check({ title: 'Generated with Claude' }), /PR 제목/);
-  await assert.rejects(check({ body: 'first line\n\tCLAUDE-SESSION: example' }), /PR 제목/);
-  await assert.rejects(check({ body: '🤖 Generated with [Claude Code](https://claude.ai/code)' }), /PR 제목/);
+  await assert.rejects(check({ title: 'docs: Generated with Claude' }), /PR 제목/);
+  await assert.rejects(check({ body: 'first line\n\tCLAUDE-SESSION: example' }), /PR 본문/);
+  await assert.rejects(check({ body: '🤖 Generated with [Claude Code](https://claude.ai/code)' }), /PR 본문/);
 });
 
 test('validates all commit pages and rejects truncated lists', async () => {
   const commits = Array.from({ length: 100 }, (_, index) => commit('fix: clean change', index.toString(16).padStart(40, '0')));
   commits.push(commit('fix: clean change\n\nCo-authored-by: Codex <noreply@openai.com>'));
-  await assert.rejects(check({}, commits), /커밋 메시지/);
+  await assert.rejects(check({}, commits), /커밋 [a-f0-9]{12}의 메시지/);
   await assert.rejects(check({ commits: 2 }), /일부만 조회/);
 });
 
@@ -69,36 +71,33 @@ test('uses the paginated comparison for large PRs and merge queue commits', asyn
   await check({}, commits);
   await assert.rejects(check({}, commits, { compareTotal: 250 }), /일치하지 않습니다/);
   commits[250] = commit('fix: change\n\nCo-authored-by: Copilot <123+copilot[bot]@users.noreply.github.com>');
-  await assert.rejects(check({}, commits), /커밋 메시지/);
+  await assert.rejects(check({}, commits), /커밋 [a-f0-9]{12}의 메시지/);
   await check({}, [commit('Merge pull request')], { queue: true });
-  await assert.rejects(check({}, [commit('squash change\n\nGenerated-by: Gemini CLI')], { queue: true }), /커밋 메시지/);
+  await assert.rejects(check({}, [commit('squash change\n\nGenerated-by: Gemini CLI')], { queue: true }), /커밋 [a-f0-9]{12}의 메시지/);
 });
 
-test('checks branch names and permits only same-repository maintenance syncs', async () => {
-  await check({ head: head('develop') });
-  await check({ head: head('develop'), base: { ref: 'master', sha: baseSha, repo: { ...repo, default_branch: 'master' } } });
-  await assert.rejects(check({ head: head('develop', { repo: { full_name: 'fork/fixture' } }) }), /작업 브랜치/);
-  await assert.rejects(check({ head: head('fix/Bad_Name') }), /작업 브랜치/);
+test('requires conventional titles on main and develop and accepts web-editor forks', async () => {
+  const webEdit = head('patch-1', { repo: { full_name: 'fork/fixture' } });
+  for (const ref of ['main', 'develop']) {
+    const branches = { head: webEdit, base: { ref, sha: baseSha, repo } };
+    await assert.rejects(check({ ...branches, title: 'Update project rules' }), /PR 제목을/);
+    await assert.rejects(check({ ...branches, title: 'docs:  update project rules' }), /PR 제목을/);
+    await check({ ...branches, title: 'docs(baseline)!: Update project rules' });
+  }
 });
 
-test('allows the Dependabot branch name and still checks its commit messages', async () => {
-  const branch = head('dependabot/npm/example');
-  const bot = { head: branch, user: { login: 'dependabot[bot]' } };
-  await check(bot);
-  await assert.rejects(check({ head: branch }), /작업 브랜치/);
-  await assert.rejects(check(bot, [commit('build: update\n\nAssisted-by: ChatGPT')]), /커밋 메시지/);
-});
-
-test('honors base-branch configuration only and does not exempt configured bots from AI checks', async () => {
-  const config = { branchPrefixes: ['release', 'hotfix'], botBranches: { 'renovate[bot]': 'renovate' } };
-  const clean = [commit('fix: normal change')];
-  const renovate = { head: head('renovate/updates'), user: { login: 'renovate[bot]' } };
-  await check({ head: head('release/v1.2.3') }, clean, { config });
-  await check(renovate, clean, { config });
-  await assert.rejects(check({ head: head('release/v1.2.3') }), /작업 브랜치/);
-  await assert.rejects(check({ head: renovate.head }, clean, { config }), /작업 브랜치/);
-  await assert.rejects(check(renovate, [commit('chore: update\n\nGenerated by ChatGPT')], { config }), /커밋 메시지/);
-  await assert.rejects(check(renovate, clean, { config: { skipAI: true } }), /지원하지 않는 설정/);
+test('reads the title language from the target commit and exempts verified Dependabot from language only', async () => {
+  const korean = { guidelines: '<!-- ysm:commit-lang=ko -->' };
+  const english = { guidelines: '<!-- ysm:commit-lang=en -->' };
+  const commits = [commit('fix: clean')];
+  const bot = { head: head('dependabot/npm/example'), user: { login: 'dependabot[bot]', type: 'Bot' } };
+  await check({ title: 'docs: 표준 갱신' }, commits, korean);
+  await assert.rejects(check({}, commits, korean), /한국어/);
+  await assert.rejects(check({ title: 'docs: 표준 갱신' }, commits, english), /영어/);
+  await check({ title: 'chore(release): v1.2.3' }, commits, korean);
+  await check(bot, commits, korean);
+  await assert.rejects(check({ ...bot, title: 'Update dependency' }, commits, korean), /PR 제목을/);
+  await assert.rejects(check(bot, [commit('build: Assisted-by: ChatGPT')], korean), /커밋 f{12}의 메시지/);
 });
 
 test('does not pass a check for a superseded PR head', async () => {

@@ -44,17 +44,17 @@ sh tools/test-apply.sh                     # 규칙 적용·점검 회귀 테스
 - Cloudflare 배포·관리는 이 저장소에서만 한다(API 토큰은 환경변수나 이 저장소의 `.env`에 둔다). 대상 저장소의 Pages 배포를 요청받으면 `.agents/skills/deploy-cloudflare-pages/SKILL.md`를 따른다. 기준의 정본은 `docs/cloudflare-pages.md`이며 이 내용은 이 저장소에만 두고 `baseline/`·`global/`·대상 저장소 문서로 복사하지 않는다.
 - 스킬 이름으로 바꾸는 범위를 구분한다. `*-project` 스킬은 그 프로젝트의 파일·설정만, `*-machine` 스킬(`setup-machine`)은 이 컴퓨터의 전역 파일만 바꾼다. 전역 지침 점검·갱신은 사용자가 `setup-machine`을 부를 때만 한다.
 - 내 기기에서 소통·판단·작업하는 방식은 전역 지침에 두고, 협업자 모두가 지켜야 할 기준과 자동화는 프로젝트 적용 표준에 둔다. 어느 쪽을 고치든 중복 여부를 확인한다.
-- 루트의 `.githooks/`, `.claude/settings.json`, `.github/pull_request_template.md`, `.github/workflows/ysm-contribution.yml`, `.gitignore`, `.editorconfig`, `.gitattributes`, `CLAUDE.md`와 이 파일의 마커 구역은 baseline의 사본이다. `baseline/`의 원본을 고친 뒤 `sh baseline/apply.sh .`로 갱신한다.
+- 관리 파일을 갱신할 때 이전 정본의 경로와 Git blob ID를 `baseline/managed-history.txt`에 남긴다. 루트의 `.githooks/`, `.claude/settings.json`, `.github/pull_request_template.md`, `.github/workflows/ysm-contribution.yml`, `.gitignore`, `.editorconfig`, `.gitattributes`, `CLAUDE.md`와 이 파일의 마커 구역은 baseline의 사본이다. `baseline/`의 원본을 고친 뒤 `sh baseline/apply.sh .`로 갱신한다.
 - 공개 저장소이므로 회사 전용 정보는 어디에도 넣지 않는다.
 - 셸 스크립트의 출력 문구는 [조건부 규칙](baseline/conditional-rules.md)의 "사용자 문구가 있는 프로젝트" 절을 따른다.
 
-<!-- ysm-baseline:start rev=4168483641 -->
+<!-- ysm-baseline:start rev=255103743 -->
 ## 공통 작업 규칙
 
 이 구역은 [`ysm-skills` 프로젝트 적용 표준](https://github.com/yimsemin/ysm-skills/blob/main/baseline/project-standard.md)에 따라 갱신한다. 프로젝트 고유 규칙과 채택한 [조건부 기준](https://github.com/yimsemin/ysm-skills/blob/main/baseline/conditional-rules.md)은 관리 구역 밖에 둔다.
 
 - Git 훅은 `core.hooksPath=.githooks`로 활성화한다. 커밋 메시지와 PR 제목·본문에는 기여자와 봇 모두 AI 표식·트레일러를 넣지 않는다. PR이 필요한 보호 브랜치에서는 GitHub 기여 검사를 필수로 둔다.
-- 작업 브랜치는 `feat/`, `fix/`, `docs/`, `chore/`, `ci/` 뒤에 kebab-case를 쓴다. 커밋·PR 제목은 `<type>(<선택 scope>): <요약>` 형식을 따른다.
+- 저장소 내부 작업 브랜치는 `feat/`, `fix/`, `docs/`, `chore/`, `ci/` 뒤에 kebab-case를 권장한다. 커밋·PR 제목은 `<type>(<선택 scope>): <요약>` 형식을 따른다.
 - `main`과 `develop`은 PR로 갱신한다. `main`의 첫 커밋과 쓰기 권한자가 한 명인 저장소의 직행 선언은 예외다. 보호 브랜치와 태그의 강제 변경은 팀의 승인과 [표준에 명시된 보호 절차](https://github.com/yimsemin/ysm-skills/blob/main/baseline/project-standard.md#git-예외와-프로젝트별-설정)를 따른다.
 - 매니페스트나 워크플로가 있는 활성 저장소에는 Dependabot을 설정한다. Dependabot PR은 유지관리자가 검토 후 승인해 병합하고 작업 브랜치를 정리한다. 자동 병합은 금지한다.
 - 프로젝트 전용 의존성, 가상환경, 캐시와 생성물을 프로젝트 폴더에 둔다. 폴더를 삭제하면 프로젝트 전용 설치물과 파일도 함께 삭제되는 구성을 유지한다.
