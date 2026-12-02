@@ -1,6 +1,6 @@
 ---
 name: adopt-project
-description: Apply, inspect or update the ysm project baseline in an empty folder or an existing repository. Covers Git hooks, the AGENTS.md managed block, seed files, applicable Dependabot and GitHub settings. 새 프로젝트 기본 설정, 기존 프로젝트 공통 규칙 적용·점검·갱신, 베이스라인 이관.
+description: Apply, inspect or update the ysm project baseline in an empty folder or an existing repository. Use for “ysm-skills 보고 베이스라인 갱신해줘” and similar requests. 새 프로젝트 기본 설정, 기존 프로젝트 공통 규칙 적용·점검, 베이스라인 갱신·이관.
 ---
 
 # adopt-project
@@ -21,14 +21,15 @@ gh repo clone yimsemin/ysm-skills "$src" -- --depth 1 -q 2>/dev/null \
 
 ## 2. 이미 적용한 프로젝트 갱신
 
-- `sh "$src/tools/refresh-projects.sh" <폴더>...`로 지정된 로컬 저장소를 미리 본다. 최신 저장소는 `CURRENT` 개수로 표시한다. `PLAN`은 승인 범위에서 같은 명령에 `--apply`를 붙여 갱신한다. `REVIEW`는 표시된 항목만 직접 검토한다. 잘못된 마커는 해당 저장소에서 쓰기를 보류한다.
-- GitHub 기본 브랜치의 관리 파일만 조회하려면 `sh "$src/tools/check-projects.sh" <소유자/저장소>...`를 쓴다. 로컬 훅 활성화가 요청 범위라면 해당 대상에서 `apply.sh --check`로 확인한다.
-- 관리 파일만 갱신할 때는 설치 경로, Dependabot, GitHub 정책을 재점검할 필요가 없다. 결과는 정본 커밋, 갱신·최신 개수, 별도 검토 대상을 중심으로 정리한다.
+- **“ysm-skills 보고 베이스라인 갱신해줘”**는 기존 관리 파일의 로컬 갱신 요청이다. 대상이 따로 지정되지 않았으면 현재 작업 폴더의 Git 루트(`git rev-parse --show-toplevel`)를 대상으로 한다. 여러 로컬 저장소를 지정했으면 한 번의 호출에 모두 넘긴다.
+- `sh "$src/tools/refresh-projects.sh" --update -- <저장소 루트>...`를 실행한다. 갱신 요청은 안전한 기존 관리 파일 교체를 승인한 것으로 본다. 스크립트가 정본 고정, 사전 점검, 적용, 적용 후 검증을 한다. 단순 점검·미리보기 요청에는 `--update`를 빼고, 사용자가 미리 본 계획의 적용을 따로 요청한 경우에만 `--apply --source-commit <미리 본 정본 커밋>`을 쓴다.
+- 정상 대상은 갱신·최신 개수만 보고한다. `REVIEW`, `NONE`, `ERROR`가 있을 때만 해당 저장소와 원인을 추가한다. `REVIEW`에서 충돌이 난 저장소는 보류하고, 다른 대상은 계속 처리한다. `NONE`을 첫 설치로 이어서 실행하거나 일반 `apply.sh`로 충돌을 덮어쓰지 않는다. 정상 대상의 파일을 다시 읽거나 별도 개선 검토를 하지 않는다.
+- 로컬 훅 활성화, 초기 파일, Dependabot, GitHub 설정, 커밋·푸시는 각각 해당 작업을 요청받았을 때 다룬다. GitHub 기본 브랜치의 관리 파일만 조회하려면 `sh "$src/tools/check-projects.sh" <소유자/저장소>...`를 쓴다.
 
 ## 3. 첫 적용 또는 충돌 처리
 
 1. 대상이 저장소 루트인지, 새 폴더인지 확인한다. `apply.sh --dry-run`으로 차이를 보고, 바뀌는 파일의 사용자 변경과 프로젝트 고유 기준을 확인한다. 필요한 규칙을 관리 구역 밖으로 옮긴 뒤 적용한다.
 2. 전용 훅을 보존하려면 `--keep-hooks`를 쓴다. 검사 이관을 마친 뒤 `--replace-hooks`로 전환한다. 외부 PR을 받거나 PR이 필수인 저장소에 기여 검사를 처음 설치할 때는 `--with-contribution`을 쓴다. 이미 설치한 워크플로는 기본 갱신 대상이다.
-3. [프로젝트 적용 표준](../../baseline/project-standard.md)에 따라 실제 사용 의존성과 외부 Actions에 Dependabot을 맞춘다. 기여 검사 파일만 추가된 경우에는 정기 업데이트 항목을 새로 만들 필요가 없다. 의존성 설치·실행 경로가 바뀌면 프로젝트 폴더 아래에 생성되는지 확인한다.
-4. GitHub 설정은 요청받은 항목만 `repo-settings.sh --only <항목>`으로 확인하고 승인된 경우 `--apply`를 붙인다. PR 필수 브랜치에서는 기여 검사 정의를 보호하고 첫 정상 PR 실행 뒤 필수 검사를 연결한다.
+3. [프로젝트 적용 표준](../../baseline/project-standard.md)에 따라 실제로 쓰는 지원 의존성과 외부 Actions에 Dependabot을 맞춘다. 기여 검사 파일만 추가된 경우에는 정기 업데이트 항목을 새로 만들 필요가 없다. 의존성 설치·실행 경로가 바뀌면 프로젝트 폴더 아래에 생성되는지 확인한다.
+4. GitHub 설정은 요청받은 항목만 `repo-settings.sh --only <항목>`으로 확인하고 승인된 경우 `--apply`를 붙인다. PR 필수 브랜치에서는 기여 검사 정의를 보호하고 현재 정의가 최근 7일 이내에 성공한 뒤 필수 검사를 연결한다.
 5. 바꾼 항목을 다시 확인한다. 로컬 파일과 훅은 `apply.sh --check`로 확인하고, 처음 설치한 기여 검사까지 요구하려면 `--with-contribution`을 함께 쓴다. 실행·빌드에 영향이 있는 변경은 프로젝트 검증 명령으로 확인한다.

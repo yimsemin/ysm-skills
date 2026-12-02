@@ -48,6 +48,10 @@ agents="$target/AGENTS.md"
 body="$here/agents-block.md"
 start="<!-- ysm-baseline:start rev=$rev -->"
 end="<!-- ysm-baseline:end -->"
+if [ "$refresh" = 1 ] && [ -L "$agents" ]; then
+  echo "REVIEW AGENTS.md 링크"
+  exit 1
+fi
 markers="$(marker_bounds "$agents" ysm-baseline)" || exit 2
 workflow='.github/workflows/ysm-contribution.yml'
 managed_files="$(list managed)"
@@ -103,14 +107,28 @@ known_managed() {
   committed="$(git -C "$target" show "HEAD:$1" 2>/dev/null | git -C "$here" hash-object --stdin)" || return 1
   grep -qxF "$1 $committed" "$here/managed-history.txt"
 }
-has_no_staged_change() {
-  git -C "$target" diff --cached --quiet -- "$1"
+staged_change_reason() {
+  status=0
+  git -C "$target" diff --cached --quiet -- "$1" 2>/dev/null || status=$?
+  case "$status" in
+    0) ;;
+    1) echo "스테이징된 변경" ;;
+    *) echo "Git 스테이징 상태 조회 실패 (종료 코드 $status)"; return 2 ;;
+  esac
+}
+managed_path_is_link() {
+  path="$1"
+  while :; do
+    [ ! -L "$target/$path" ] || return 0
+    case "$path" in */*) path="${path%/*}" ;; *) return 1 ;; esac
+  done
 }
 refresh_file_reason() {
-  if [ -L "$target/$1" ]; then echo "링크"; return; fi
-  if ! has_no_staged_change "$1"; then echo "스테이징된 변경"; return; fi
+  if managed_path_is_link "$1"; then echo "파일 또는 상위 폴더가 링크"; return; fi
+  staged="$(staged_change_reason "$1")" || { echo "$staged"; return 2; }
+  if [ -n "$staged" ]; then echo "$staged"; return; fi
   if [ ! -f "$target/$1" ]; then echo "파일 누락"; return; fi
-  local_blob="$(git -C "$here" hash-object --no-filters "$target/$1")" || { echo "읽기 실패"; return; }
+  local_blob="$(git -C "$here" hash-object --no-filters "$target/$1" 2>/dev/null)" || { echo "파일 읽기 실패"; return 2; }
   if grep -qxF "$1 $local_blob" "$here/managed-history.txt"; then return; fi
   if known_managed "$1" || git -C "$target" show "HEAD:$1" 2>/dev/null | cmp -s "$here/managed/$1" -; then
     echo "프로젝트에서 수정함"
@@ -127,18 +145,21 @@ if [ "$refresh" = 1 ]; then
     echo "UNKNOWN 첫 적용이 필요하다"
     exit 1
   fi
+  if ! git -C "$target" rev-parse --show-toplevel >/dev/null 2>&1; then
+    echo "ERROR Git 작업 트리를 확인하지 못했다"
+    exit 2
+  fi
   review=""
   needs_refresh=0
   expected="$(render_marker_block "$agents" "$markers" "$start" "$end" "$body")"
-  if [ -L "$agents" ]; then
-    review="AGENTS.md 링크"
-  elif [ "$expected" != "$(cat "$agents")" ]; then
+  if [ "$expected" != "$(cat "$agents")" ]; then
     first=${markers% *}
     last=${markers#* }
     previous="$(sed -n "${first}s/^<!-- ysm-baseline:start rev=\([0-9][0-9]*\) -->$/\1/p" "$agents")"
     actual="$(sed -n "${first},${last}p" "$agents" | sed '1d;$d' | cksum | cut -d' ' -f1)"
-    if ! has_no_staged_change AGENTS.md; then
-      review="AGENTS.md (스테이징된 변경)"
+    staged="$(staged_change_reason AGENTS.md)" || { echo "ERROR AGENTS.md ($staged)"; exit 2; }
+    if [ -n "$staged" ]; then
+      review="AGENTS.md ($staged)"
     elif [ "$previous" = "$actual" ] && grep -qxF "AGENTS.md rev=$actual" "$here/managed-history.txt"; then
       needs_refresh=1
     elif [ -n "$previous" ] && grep -qxF "AGENTS.md rev=$previous" "$here/managed-history.txt"; then
@@ -148,8 +169,12 @@ if [ "$refresh" = 1 ]; then
     fi
   fi
   for rel in $managed_files; do
-    if [ -L "$target/$rel" ] || ! cmp -s "$here/managed/$rel" "$target/$rel"; then
-      reason="$(refresh_file_reason "$rel")"
+    if managed_path_is_link "$rel"; then
+      review="${review:+$review, }$rel (파일 또는 상위 폴더가 링크)"
+      continue
+    fi
+    if ! cmp -s "$here/managed/$rel" "$target/$rel"; then
+      reason="$(refresh_file_reason "$rel")" || { echo "ERROR $rel ($reason)"; exit 2; }
       if [ -z "$reason" ]; then needs_refresh=1
       else review="${review:+$review, }$rel ($reason)"; fi
     fi
@@ -202,8 +227,8 @@ for rel in $managed_files; do
   case "$rel" in .githooks/*) [ "$defer_hooks" = 0 ] || continue ;; esac
   src="$here/managed/$rel"; dst="$target/$rel"
   if [ "$refresh" = 1 ]; then
-    if ! cmp -s "$src" "$dst" || [ -L "$dst" ]; then
-      reason="$(refresh_file_reason "$rel")"
+    if managed_path_is_link "$rel" || ! cmp -s "$src" "$dst"; then
+      reason="$(refresh_file_reason "$rel")" || { echo "ERROR $rel ($reason)"; exit 2; }
       if [ -n "$reason" ]; then echo "REVIEW $rel ($reason)"; exit 1; fi
       copy "$src" "$dst"
       echo "UPDATED $rel (이전 정본과 일치)"
@@ -275,9 +300,10 @@ elif [ -n "$markers" ]; then
   if cmp -s "$tmp" "$agents"; then
     same "AGENTS.md (baseline block)"
   else
-    if [ "$refresh" = 1 ] && ! has_no_staged_change AGENTS.md; then
-      echo "REVIEW AGENTS.md (스테이징된 변경)"
-      exit 1
+    if [ "$refresh" = 1 ]; then
+      if [ -L "$agents" ]; then echo "REVIEW AGENTS.md 링크"; exit 1; fi
+      staged="$(staged_change_reason AGENTS.md)" || { echo "ERROR AGENTS.md ($staged)"; exit 2; }
+      if [ -n "$staged" ]; then echo "REVIEW AGENTS.md ($staged)"; exit 1; fi
     fi
     [ "$dry" = 1 ] || { cat "$tmp" > "$agents" && cmp -s "$tmp" "$agents"; }
     if [ "$refresh" = 1 ]; then echo "UPDATED AGENTS.md 관리 구역 (이전 정본과 일치)"

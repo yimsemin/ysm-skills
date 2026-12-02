@@ -94,6 +94,15 @@ test('allows titles in any language and still checks automated contributions', a
   await assert.rejects(check(bot, [commit('build: Assisted-by: ChatGPT')]), /커밋 f{12}의 메시지/);
 });
 
+test('applies the same title rules to releases and Dependabot security updates', async () => {
+  await assert.rejects(check({ title: 'release: v0.1.0' }), /PR 제목을/);
+  await check({ title: 'chore(release): v0.1.0' });
+  const security = { user: { login: 'dependabot[bot]', type: 'Bot' }, labels: [{ name: 'security' }] };
+  await assert.rejects(check({ ...security, title: 'Bump example from 1.2.2 to 1.2.3' }), /PR 제목을/);
+  await check({ ...security, title: 'fix(deps): Update example to 1.2.3' });
+  await assert.rejects(check({ ...security, title: 'fix(deps): Generated with Claude' }), /AI 표식/);
+});
+
 test('does not pass a check for a superseded PR head', async () => {
   await assert.rejects(check({ head: head('fix/clean-name', { sha: 'b'.repeat(40) }) }), /PR이 변경/);
 });

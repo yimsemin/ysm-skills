@@ -10,14 +10,14 @@
 #   쓰기 권한자  정확히 한 명일 때만 `ysm:direct-main`이 유효하다. 조회 실패 시 예외가 선언된 main은 변경하지 않는다
 #   기본 브랜치  main(다르면 INFO만. 바꾸기 전에 main에 필요한 파일이 있는지 사람이 확인한다)
 #   보안  Dependabot 보안 알림 켬. 활성 저장소(보관 안 됨, 1년 안에 푸시)는 보안 업데이트도 켬
-#   공개 저장소만  비밀값 스캔·푸시 보호 켬, 첫 기여자의 포크 PR 워크플로는 승인 필요
+#   공개 저장소만  비밀값 스캔·푸시 보호 켬, 포크 PR 워크플로는 첫 기여자 승인 이상
 # 출력(한 줄에 하나): SAME|DIFFERS|SET|INFO <항목>
-#   비공개 저장소의 무료 플랜은 브랜치 보호를 걸 수 없다(INFO). 그 경우 로컬 훅만 작동한다.
+#   무료 플랜의 비공개 저장소에서도 워크플로는 실행할 수 있지만 브랜치 보호와 필수 검사 연결은 지원되지 않는다.
 set -eu
 
 apply=0
 only=all
-fork_approval=first_time_contributors
+fork_approval=
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --apply) apply=1; shift ;;
@@ -108,9 +108,18 @@ EOF
       echo "SET 비밀값 스캔"
     fi
     fork="$(gh api "repos/$repo/actions/permissions/fork-pr-contributor-approval" --jq .approval_policy)"
-    diff=0; check fork_pr_approval "$fork" "$fork_approval"
+    fork_target="$fork_approval"
+    if [ -z "$fork_target" ]; then
+      case "$fork" in
+        first_time_contributors_new_to_github) fork_target=first_time_contributors ;;
+        first_time_contributors|all_external_contributors) fork_target="$fork" ;;
+        *) echo "INFO fork_pr_approval: 현재 승인 정책을 확인하지 못했다" ;;
+      esac
+    fi
+    diff=0
+    if [ -n "$fork_target" ]; then check fork_pr_approval "$fork" "$fork_target"; fi
     if [ "$diff" = 1 ] && [ "$apply" = 1 ]; then
-      gh api -X PUT "repos/$repo/actions/permissions/fork-pr-contributor-approval" -f "approval_policy=$fork_approval" >/dev/null
+      gh api -X PUT "repos/$repo/actions/permissions/fork-pr-contributor-approval" -f "approval_policy=$fork_target" >/dev/null
       echo "SET fork_pr_approval"
     fi
   else
@@ -122,22 +131,44 @@ fi
 # 3) 브랜치 보호
 # 먼저 워크플로가 실제 PR에서 성공해야 GitHub Actions를 검사 결과의 출처로 지정할 수 있다.
 policy_app=0
-workflow_active=0
+policy_run=
+workflow_note='기본 브랜치에 최신 ysm-contribution.yml을 반영하고 활성화한다'
 workflow_path='.github/workflows/ysm-contribution.yml'
 here="$(cd "$(dirname "$0")" && pwd)"
 workflow_hash="$(git hash-object "$here/managed/$workflow_path")"
-if [ "$only" = protection ]; then
-  :
-elif [ "$(gh api "repos/$repo/contents/$workflow_path" --jq '.sha' 2>/dev/null || true)" = "$workflow_hash" ] &&
+if [ "$only" != protection ] &&
+  [ "$(gh api "repos/$repo/contents/$workflow_path" --jq '.sha' 2>/dev/null || true)" = "$workflow_hash" ] &&
   [ "$(gh api "repos/$repo/actions/workflows/ysm-contribution.yml" --jq '.state' 2>/dev/null || true)" = active ]; then
-  workflow_active=1
-  if suite="$(gh api "repos/$repo/actions/workflows/ysm-contribution.yml/runs?event=pull_request&status=success&per_page=1" --jq '.workflow_runs[0].check_suite_id // empty' 2>/dev/null)" && [ -n "$suite" ]; then
-    policy_app="$(gh api "repos/$repo/check-suites/$suite/check-runs?check_name=ysm-contribution-policy" --jq '[.check_runs[] | select(.name == "ysm-contribution-policy" and .conclusion == "success" and .app.slug == "github-actions") | .app.id][0] // 0' 2>/dev/null)" || policy_app=0
-  fi
-else
-  echo "INFO 기여 검사 미설정: 기본 브랜치에 최신 ysm-contribution.yml을 반영하고 활성화한다"
+  workflow_note='최근 7일 이내에 현재 정의로 성공한 검사를 확인하지 못했다. 최신 워크플로가 포함된 PR에서 새로 실행한 뒤 다시 점검한다'
+  runs="$(gh api "repos/$repo/actions/workflows/ysm-contribution.yml/runs?event=pull_request&status=success&per_page=100" --jq '
+    .workflow_runs[] | select((.updated_at | fromdateiso8601) >= now - 604800)
+    | [.id, .run_attempt, .html_url] | @tsv' 2>/dev/null)" || runs=
+  while IFS='	' read -r run attempt run_url; do
+    case "$run:$attempt" in :*|*:|*[!0-9:]*) continue ;; esac
+    # PR 실행의 head_sha 대신 해당 실행 시도가 기록한 워크플로 커밋을 확인한다.
+    job="$(gh api "repos/$repo/actions/runs/$run/attempts/$attempt/jobs" --jq '
+      .jobs[] | select(.name == "ysm-contribution-policy" and .conclusion == "success"
+        and ((.completed_at | fromdateiso8601) >= now - 604800))
+      | .check_run_url as $check
+      | .steps[] | select(.conclusion == "success" and (.name | test("^Check contribution metadata \\([0-9a-f]{40}\\)$")))
+      | [(.name[-41:-1]), ($check | split("/") | last)] | @tsv' 2>/dev/null)" || continue
+    IFS='	' read -r workflow_sha check_run <<EOF
+$job
+EOF
+    [ -n "$workflow_sha" ] || continue
+    case "$check_run" in ''|*[!0-9]*) continue ;; esac
+    [ "$(gh api "repos/$repo/contents/$workflow_path?ref=$workflow_sha" --jq '.sha' 2>/dev/null || true)" = "$workflow_hash" ] || continue
+    app="$(gh api "repos/$repo/check-runs/$check_run" --jq '
+      select(.name == "ysm-contribution-policy" and .conclusion == "success" and .app.slug == "github-actions") | .app.id' 2>/dev/null)" || continue
+    case "$app" in ''|0|*[!0-9]*) continue ;; esac
+    policy_app="$app"
+    policy_run="$run_url"
+    break
+  done <<EOF
+$runs
+EOF
 fi
-case "$policy_app" in ''|*[!0-9]*) policy_app=0 ;; esac
+[ -z "$policy_run" ] || echo "INFO 기여 검사 등록 근거: $policy_run"
 
 # 현재 상태와 PUT에 보존할 설정을 동일한 응답에서 얻는다.
 protection_settings() {
@@ -168,7 +199,8 @@ protection_settings() {
       (.allow_deletions.enabled // false), (.required_pull_request_reviews != null),
       ($policy_app == 0 or any(.required_status_checks.checks[]?; .context == "ysm-contribution-policy" and .app_id == $policy_app)),
       (.required_pull_request_reviews.required_approving_review_count // 0),
-      (.required_pull_request_reviews | (.require_code_owner_reviews == true or .require_last_push_approval == true))
+      (.required_pull_request_reviews | (.require_code_owner_reviews == true or .require_last_push_approval == true)),
+      (any(.required_status_checks.checks[]?; .context == "ysm-contribution-policy" and .app_id > 0))
     ] | @tsv),
     ({
       required_status_checks: (.required_status_checks | if $policy_app != 0 then policy_checks($policy_app) elif . then existing_checks else null end),
@@ -204,11 +236,6 @@ for b in $branches; do
     echo "INFO main 직행은 PR 기여 검사의 적용 범위에서 제외된다"
   fi
   if [ "$only" = contribution ] && [ "$need_pr" = false ]; then continue; fi
-  if [ "$need_pr" = true ] && [ "$only" != protection ] && [ "$check_app" = 0 ]; then
-    [ "$workflow_active" = 0 ] || echo "INFO $b 기여 검사 미등록: PR에서 첫 성공을 확인한 뒤 다시 실행한다"
-    protection_error=1
-    [ "$only" != contribution ] || continue
-  fi
   branch_ref="$b"
   case "$branch_ref" in
     *[!a-zA-Z0-9._-]*) branch_ref="$(printf '%s' "$b" | LC_ALL=C od -An -v -tu1 | awk '{for (i = 1; i <= NF; i++) printf "%%%02X", $i}')" ;;
@@ -216,6 +243,15 @@ for b in $branches; do
   if snapshot="$(protection_settings "$branch_ref" "$need_pr" "$check_app" 2>&1)"; then
     cur="$(printf '%s\n' "$snapshot" | sed -n '1p')"
     payload="$(printf '%s\n' "$snapshot" | sed -n '2p')"
+    if [ "$need_pr" = true ] && [ "$only" != protection ] && [ "$check_app" = 0 ]; then
+      if [ "$(printf '%s\n' "$cur" | cut -f8)" = true ]; then
+        echo "INFO $b 기존 기여 검사 유지: 새로 연결하려면 $workflow_note"
+      else
+        echo "INFO $b 기여 검사 미등록: $workflow_note"
+        protection_error=1
+      fi
+      [ "$only" != contribution ] || continue
+    fi
     if [ "$only" = contribution ]; then
       if [ "$(printf '%s\n' "$cur" | cut -f4)" != true ]; then
         echo "INFO $b 기여 검사: PR 필수 브랜치 보호를 먼저 적용한다"
@@ -247,7 +283,7 @@ EOF
   else
     case "$snapshot" in
       *"Upgrade to GitHub Pro"*)
-        echo "INFO $b 보호: 무료 플랜의 비공개 저장소라 걸 수 없다(로컬 훅만 작동)"
+        echo "INFO $b 보호: 무료 플랜의 비공개 저장소는 브랜치 보호와 필수 검사 연결을 지원하지 않는다. 설치된 워크플로는 실행할 수 있다"
         [ "${writers:-0}" -gt 1 ] && echo "INFO $b: 쓰기 권한자 ${writers}명의 병합과 직접 변경을 GitHub가 막지 못한다"
         protection_error=1
         continue ;;
@@ -256,6 +292,10 @@ EOF
           echo "INFO $b 기여 검사: 브랜치 보호를 먼저 적용한다"
           protection_error=1
           continue
+        fi
+        if [ "$need_pr" = true ] && [ "$only" != protection ] && [ "$check_app" = 0 ]; then
+          echo "INFO $b 기여 검사 미등록: $workflow_note"
+          protection_error=1
         fi
         cur=none
         pr=null

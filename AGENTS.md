@@ -27,7 +27,7 @@ sh tools/test-apply.sh                     # 규칙 적용·점검 회귀 테스
 - 작업 브랜치 없이 `main`에서 바로 커밋한다(베이스라인의 보호 브랜치 규칙 예외 선언, 쓰기 권한자가 한 명인 저장소). 외부 기여는 포크한 저장소의 PR로 받는다.
 <!-- ysm:direct-main -->
 - 커밋·PR 제목은 영어로 쓰는 것을 권장한다.
-- `main`에 푸시하거나 PR을 열면 GitHub Actions가 검증·훅 테스트를 macOS와 Windows에서, 적용 테스트를 macOS에서 실행한다. 푸시한 뒤 결과를 확인한다.
+- `main`에 푸시하거나 PR을 열면 GitHub Actions가 저장소 검증과 훅·기여 검사·적용 회귀 테스트를 macOS와 Windows에서 실행한다. 푸시한 뒤 결과를 확인한다.
 - 이 저장소는 버전을 쓰지 않는다. `.claude-plugin/`의 두 매니페스트에 `version`을 넣지 않는다(넣으면 설치된 플러그인이 커밋마다 갱신되지 않는다).
 
 ## 파일 구조
@@ -49,7 +49,7 @@ sh tools/test-apply.sh                     # 규칙 적용·점검 회귀 테스
 - 공개 저장소이므로 회사 전용 정보는 어디에도 넣지 않는다.
 - 셸 스크립트의 출력 문구는 [조건부 규칙](baseline/conditional-rules.md)의 "사용자 문구가 있는 프로젝트" 절을 따른다.
 
-<!-- ysm-baseline:start rev=2550087758 -->
+<!-- ysm-baseline:start rev=2270854182 -->
 ## 공통 작업 규칙
 
 이 구역은 [`ysm-skills` 프로젝트 적용 표준](https://github.com/yimsemin/ysm-skills/blob/main/baseline/project-standard.md)에 따라 갱신한다. 프로젝트 고유 규칙과 채택한 [조건부 기준](https://github.com/yimsemin/ysm-skills/blob/main/baseline/conditional-rules.md)은 관리 구역 밖에 둔다.
@@ -57,7 +57,7 @@ sh tools/test-apply.sh                     # 규칙 적용·점검 회귀 테스
 - Git 훅은 `core.hooksPath=.githooks`로 활성화한다. 커밋 메시지와 PR 제목·본문에는 기여자와 봇 모두 AI 표식·트레일러를 넣지 않는다. PR이 필요한 보호 브랜치에서는 GitHub 기여 검사를 필수로 둔다.
 - 저장소 내부 작업 브랜치는 `feat/`, `fix/`, `docs/`, `chore/`, `ci/` 뒤에 kebab-case를 권장한다. 커밋·PR 제목은 `<type>(<선택 scope>): <요약>` 형식을 따른다.
 - `main`과 `develop`은 PR로 갱신한다. `main`의 첫 커밋과 쓰기 권한자가 한 명인 저장소의 직행 선언은 예외다. 보호 브랜치와 태그의 강제 변경은 팀의 승인과 [표준에 명시된 보호 절차](https://github.com/yimsemin/ysm-skills/blob/main/baseline/project-standard.md#git-예외와-프로젝트별-설정)를 따른다.
-- 실제로 사용하는 의존성이나 GitHub Actions가 있는 활성 저장소에는 Dependabot을 설정한다. Dependabot PR은 유지관리자가 검토 후 승인해 병합하고 작업 브랜치를 정리한다. 자동 병합은 금지한다.
+- Dependabot이 지원하는 의존성 또는 외부 GitHub Actions를 실제로 사용하는 활성 저장소에는 Dependabot을 설정한다. Dependabot PR은 유지관리자가 검토 후 승인해 병합하고 작업 브랜치를 정리한다. 자동 병합은 금지한다.
 - 프로젝트 전용 의존성, 가상환경, 캐시와 생성물을 프로젝트 폴더에 둔다. 폴더를 삭제하면 프로젝트 전용 설치물과 파일도 함께 삭제되는 구성을 유지한다.
 - 비밀값과 개인·운영 데이터는 Git에 넣지 않는다. GitHub Actions는 기본 읽기 권한을 쓰고 필요한 작업에만 쓰기 권한을 준다. 포크 PR에 시크릿을 노출하지 않는다.
 <!-- ysm-baseline:end -->

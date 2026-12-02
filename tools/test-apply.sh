@@ -14,7 +14,8 @@ fail=0
 expect() {
   status="$1"; label="$2"; shift 2
   actual=0
-  "$@" > "$tmp/out" 2>&1 || actual=$?
+  "$@" > "$tmp/next-out" 2>&1 || actual=$?
+  mv "$tmp/next-out" "$tmp/out"
   if [ "$actual" = "$status" ]; then
     echo "ok   $label"
   else
@@ -37,8 +38,16 @@ git clone -q "$project" "$tmp/clone"
 expect 1 "새 클론의 비활성 훅 감지" baseline --check "$tmp/clone"
 expect 0 "정상 설치 상태는 CURRENT" baseline --check "$project"
 chmod -x "$project/.githooks/pre-commit"
-expect 1 "일괄 점검도 훅 실행 권한 누락 감지" baseline --refresh --dry-run "$project"
-expect 1 "작업 트리에서 실행 권한이 사라진 훅 감지" baseline --check "$project"
+if [ -x "$project/.githooks/pre-commit" ]; then
+  # Windows에서는 chmod가 Unix 실행 권한을 끄지 못하므로 인덱스의 모드를 확인한다.
+  git -C "$project" update-index --chmod=-x -- .githooks/pre-commit
+  expect 1 "일괄 점검도 훅 실행 권한 누락 감지" baseline --refresh --dry-run "$project"
+  expect 1 "인덱스에서 실행 권한이 사라진 훅 감지" baseline --check "$project"
+  git -C "$project" update-index --chmod=+x -- .githooks/pre-commit
+else
+  expect 1 "일괄 점검도 훅 실행 권한 누락 감지" baseline --refresh --dry-run "$project"
+  expect 1 "작업 트리에서 실행 권한이 사라진 훅 감지" baseline --check "$project"
+fi
 chmod +x "$project/.githooks/pre-commit"
 sed 's/^## 공통 작업 규칙$/## 수동으로 수정한 규칙/' "$project/AGENTS.md" > "$tmp/edited"
 cp "$tmp/edited" "$project/AGENTS.md"
@@ -82,6 +91,64 @@ expect 1 "일괄 갱신에서 전용 파일이 있는 저장소는 검토로 분
 expect 0 "일괄 갱신에서도 전용 PR 양식 보존" grep -Fx '# Project PR template' "$project/.github/pull_request_template.md"
 expect 0 "일괄 갱신은 Git 설정이 다른 클론의 관리 파일만 확인" baseline --refresh --dry-run "$tmp/clone"
 
+mkdir -p "$tmp/source/tools" "$tmp/failing-git"
+cp -R "$root/baseline" "$tmp/source/baseline"
+cp "$root/tools/marker-block.sh" "$root/tools/refresh-projects.sh" "$tmp/source/tools/"
+git -C "$tmp/source" init -q
+git -C "$tmp/source" add .
+git -C "$tmp/source" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm "chore: initialize source"
+refresh() { sh "$tmp/source/tools/refresh-projects.sh" "$@"; }
+source_commit="$(git -C "$tmp/source" rev-parse HEAD)"
+expect 0 "깨끗한 정본 커밋으로 일괄 점검" refresh --source-commit "$source_commit" "$tmp/clone"
+expect 0 "미리 보고한 커밋과 체크 결과 확인" grep -Fx 'CURRENT 1개' "$tmp/out"
+expect 2 "미리 본 정본을 지정하지 않으면 적용 중단" refresh --apply "$tmp/clone"
+expect 2 "미리 본 정본이 다르면 적용 중단" refresh --apply --source-commit unexpected "$tmp/clone"
+printf '# local edit\n' >> "$tmp/source/baseline/agents-block.md"
+expect 2 "정본의 로컬 변경이 있으면 적용 중단" refresh --apply --source-commit "$source_commit" "$tmp/clone"
+expect 0 "정본 오류를 대상 충돌과 구분" grep -F '정본 폴더에 로컬 변경이 있다' "$tmp/out"
+printf 'AGENTS.md rev=%s\n' "$(cksum < "$root/baseline/agents-block.md" | cut -d' ' -f1)" >> "$tmp/source/baseline/managed-history.txt"
+git -C "$tmp/source" add baseline
+git -C "$tmp/source" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm "docs: update fixture rules"
+source_commit="$(git -C "$tmp/source" rev-parse HEAD)"
+cp "$tmp/clone/AGENTS.md" "$tmp/before-refresh"
+expect 0 "새 정본의 변경 내용을 미리 봄" refresh "$tmp/clone"
+expect 0 "미리보기에 변경 파일 표시" grep -F 'AGENTS.md 관리 구역' "$tmp/out"
+expect 0 "미리보기에서 대상은 수정하지 않음" cmp "$tmp/clone/AGENTS.md" "$tmp/before-refresh"
+expect 0 "미리 본 정본의 변경 내용 적용" refresh --apply --source-commit "$source_commit" "$tmp/clone"
+expect 0 "적용한 정본의 구역 내용 확인" grep -Fx '# local edit' "$tmp/clone/AGENTS.md"
+expect 0 "정본을 적용한 대상은 CURRENT" refresh "$tmp/clone"
+expect 0 "정본 적용 뒤 변경이 남지 않음" grep -Fx 'CURRENT 1개' "$tmp/out"
+cp "$tmp/before-refresh" "$tmp/clone/AGENTS.md"
+
+mkdir "$tmp/not installed"
+cp "$project/.github/pull_request_template.md" "$tmp/before-conflict"
+printf '\n%s' '배치 갱신에서도 보존할 프로젝트 지침' >> "$tmp/clone/AGENTS.md"
+expect 1 "한 번에 안전한 저장소를 갱신·검증하고 충돌과 미적용은 보류" refresh --update -- "$tmp/clone" "$project" "$tmp/not installed"
+cp "$tmp/out" "$tmp/batch-summary"
+expect 0 "검증한 갱신 건수만 표시" grep -Fx 'UPDATED 1개 (검증 완료)' "$tmp/batch-summary"
+expect 1 "정상 갱신의 저장소별 파일 목록 생략" grep -F "UPDATED $tmp/clone (" "$tmp/batch-summary"
+expect 0 "프로젝트 충돌 출력" grep -F "REVIEW $project (" "$tmp/batch-summary"
+expect 0 "미적용 저장소를 충돌과 구분" grep -F "NONE $tmp/not installed (" "$tmp/batch-summary"
+expect 0 "충돌 저장소의 기존 파일 보존" cmp "$tmp/before-conflict" "$project/.github/pull_request_template.md"
+expect 0 "관리 구역 밖 프로젝트 지침 보존" grep -Fx '배치 갱신에서도 보존할 프로젝트 지침' "$tmp/clone/AGENTS.md"
+expect 0 "관리 파일을 스테이징하지 않음" git -C "$tmp/clone" diff --cached --quiet
+expect 0 "같은 저장소에 짧은 갱신 경로 재실행" refresh --update "$tmp/clone"
+expect 0 "재실행 시 갱신 없음" grep -Fx 'UPDATED 0개 (검증 완료)' "$tmp/out"
+cp "$tmp/before-refresh" "$tmp/clone/AGENTS.md"
+
+export FIXTURE_REAL_GIT="$(command -v git)"
+cat > "$tmp/failing-git/git" <<'SH'
+#!/bin/sh
+if [ "${3:-}" = diff ] && [ "${4:-}" = --cached ]; then exit 128; fi
+exec "$FIXTURE_REAL_GIT" "$@"
+SH
+chmod +x "$tmp/failing-git/git"
+printf '# local edit\n' > "$tmp/clone/.github/pull_request_template.md"
+expect 2 "Git 인덱스 조회 실패 시 일괄 갱신 보류" env PATH="$tmp/failing-git:$PATH" sh "$tmp/source/tools/refresh-projects.sh" --update "$tmp/clone"
+cp "$tmp/out" "$tmp/git-error"
+expect 0 "Git 조회 실패를 ERROR로 분류" grep -F "ERROR $tmp/clone (" "$tmp/git-error"
+expect 0 "Git 조회 실패를 스테이징된 변경과 구분" grep -F 'Git 스테이징 상태 조회 실패 (종료 코드 128)' "$tmp/git-error"
+
 mkdir "$tmp/broken"
 printf '%s\n' '<!-- ysm-baseline:start rev=1 -->' '프로젝트 고유 지침' > "$tmp/broken/AGENTS.md"
 cp "$tmp/broken/AGENTS.md" "$tmp/original"
@@ -120,7 +187,9 @@ cp "$settings" "$tmp/original"
 expect 0 "기존 확인 규칙이 있는 상태에서 지침 적용" global --apply
 expect 0 "기존 확인 규칙과 다른 설정을 그대로 보존" cmp "$tmp/original" "$settings"
 rm "$claude"
-ln -s settings.json "$claude"
+if ! (cd "$(dirname "$claude")" && MSYS=winsymlinks:nativestrict ln -s settings.json CLAUDE.md 2>/dev/null); then
+  ln "$settings" "$claude"
+fi
 expect 2 "지침이 설정에 연결된 경우 미리보기 차단" global --diff
 expect 2 "지침이 설정에 연결된 경우 쓰기 차단" global --apply
 expect 0 "연결된 설정 원본 보존" cmp "$tmp/original" "$settings"
@@ -135,7 +204,7 @@ export FIXTURE_WORKFLOW_HASH="$(git hash-object "$root/baseline/managed/.github/
 cat > "$tmp/bin/gh" <<'SH'
 #!/bin/sh
 case "$*" in
-  'api repos/example/fixture --jq '*) printf 'true\ttrue\tfalse\tfalse\tPR_TITLE\tPR_BODY\tmain\tprivate\tfalse\tnone\tnone\n' ;;
+  'api repos/example/fixture --jq '*) printf 'true\ttrue\tfalse\tfalse\tPR_TITLE\tPR_BODY\tmain\t%s\tfalse\tenabled\tenabled\n' "${FIXTURE_VISIBILITY:-private}" ;;
   'api repos/example/fixture/branches/develop') exit 1 ;;
   'api -H Accept: application/vnd.github.raw repos/example/fixture/contents/AGENTS.md')
     [ "${FIXTURE_DIRECT:-0}" = 1 ] && echo '<!-- ysm:direct-main -->'
@@ -146,14 +215,29 @@ case "$*" in
     if [ "${FIXTURE_DIRECT:-0}" = 0 ] && [ "${FIXTURE_SOLO:-0}" = 0 ]; then printf 'reviewer\tUser\n'; fi
     ;;
   'api repos/example/fixture/vulnerability-alerts') exit 0 ;;
+  'api repos/example/fixture/actions/permissions/fork-pr-contributor-approval --jq .approval_policy') echo "$FIXTURE_FORK_POLICY" ;;
+  'api -X PUT repos/example/fixture/actions/permissions/fork-pr-contributor-approval -f '*) printf '%s\n' "$6" > "$FIXTURE_DIR/fork-policy" ;;
   'api repos/example/fixture/contents/.github/workflows/ysm-contribution.yml --jq .sha')
     [ "${FIXTURE_WORKFLOW_MISSING:-0}" = 0 ] && echo "$FIXTURE_WORKFLOW_HASH"
     ;;
   'api repos/example/fixture/actions/workflows/ysm-contribution.yml --jq .state') echo active ;;
   'api repos/example/fixture/actions/workflows/ysm-contribution.yml/runs?'*)
-    [ "${FIXTURE_WORKFLOW_NO_RUN:-0}" != 1 ] && echo 123
+    [ "${FIXTURE_WORKFLOW_NO_RUN:-0}" != 1 ] || exit 0
+    jq -nr "now | todateiso8601 as \$today | {workflow_runs: [{id: 12, run_attempt: 2, html_url: \"https://example.invalid/runs/12\", updated_at: \$today}]} | $4"
     ;;
-  'api repos/example/fixture/check-suites/123/check-runs?'*) echo 15368 ;;
+  'api repos/example/fixture/actions/runs/12/attempts/2/jobs --jq '*)
+    jq -nr --arg age "${FIXTURE_JOB_AGE:-0}" --arg sha "$FIXTURE_WORKFLOW_SHA" "
+      {jobs: [{name: \"ysm-contribution-policy\", conclusion: \"success\", completed_at: ((now - (\$age | tonumber)) | todateiso8601),
+        check_run_url: \"https://api.example.invalid/check-runs/123\",
+        steps: [{name: (\"Check contribution metadata (\" + \$sha + \")\"), conclusion: \"success\"}]}]} | $4"
+    ;;
+  "api repos/example/fixture/contents/.github/workflows/ysm-contribution.yml?ref=$FIXTURE_WORKFLOW_SHA --jq .sha")
+    if [ "${FIXTURE_WRONG_DEFINITION:-0}" = 1 ]; then echo bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    else echo "$FIXTURE_WORKFLOW_HASH"; fi
+    ;;
+  'api repos/example/fixture/check-runs/123 --jq '*)
+    printf '%s\n' '{"name":"ysm-contribution-policy","conclusion":"success","app":{"slug":"github-actions","id":15368}}' | jq -r "$4"
+    ;;
   'api repos/example/fixture/branches/main/protection --jq '*)
     [ "${FIXTURE_PROTECTION_ERROR:-0}" = 0 ] || exit 1
     jq -r "$4" "$FIXTURE_DIR/protection.json"
@@ -164,6 +248,7 @@ case "$*" in
 esac
 SH
 chmod +x "$tmp/bin/gh"
+export FIXTURE_WORKFLOW_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 cat > "$tmp/protection.json" <<'JSON'
 {
   "enforce_admins": {"enabled": false},
@@ -231,11 +316,29 @@ expect 0 "브랜치 보호에서 기존 필수 검사 보존" jq -e '
 
 rm "$tmp/payload"
 export FIXTURE_WORKFLOW_MISSING=0 FIXTURE_WORKFLOW_NO_RUN=0
+export FIXTURE_WRONG_DEFINITION=1
+expect 1 "이전 정의의 성공으로 필수 검사 등록 안 함" protect --only contribution
+expect 1 "이전 정의일 때 필수 검사 PATCH 없음" test -e "$tmp/checks"
+export FIXTURE_WRONG_DEFINITION=0 FIXTURE_JOB_AGE=604810
+expect 1 "7일이 지난 성공으로 필수 검사 등록 안 함" protect --only contribution
+expect 1 "오래된 성공일 때 필수 검사 PATCH 없음" test -e "$tmp/checks"
+export FIXTURE_JOB_AGE=0
 expect 0 "기여 검사만 별도로 등록" protect --only contribution
+expect 0 "등록 근거로 확인된 실행 URL 표시" grep -F 'https://example.invalid/runs/12' "$tmp/out"
 expect 1 "기여 검사만 등록할 때 브랜치 보호 PUT 없음" test -e "$tmp/payload"
 expect 0 "기여 검사 등록 시 기존 상태 검사 보존" jq -e '
   .strict and (.checks | map(.context) == ["ci", "lint", "legacy", "ysm-contribution-policy"])
 ' "$tmp/checks"
+
+export FIXTURE_VISIBILITY=public FIXTURE_FORK_POLICY=all_external_contributors
+expect 0 "기존의 더 엄격한 포크 승인 유지" protect --only security
+expect 1 "기존 포크 승인 정책에 PUT 없음" test -e "$tmp/fork-policy"
+expect 0 "포크 승인 범위 완화를 명시할 때만 적용" protect --only security --fork-approval first_time_contributors
+expect 0 "명시한 포크 승인 범위 확인" grep -Fx 'approval_policy=first_time_contributors' "$tmp/fork-policy"
+rm "$tmp/fork-policy"
+export FIXTURE_FORK_POLICY=first_time_contributors_new_to_github
+expect 0 "최소 기준보다 약한 기존 포크 승인은 강화" protect --only security
+expect 0 "포크 승인 최소 기준 확인" grep -Fx 'approval_policy=first_time_contributors' "$tmp/fork-policy"
 
 [ "$fail" = 0 ] && echo "OK"
 exit "$fail"

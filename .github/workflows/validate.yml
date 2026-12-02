@@ -23,6 +23,4 @@ jobs:
       - run: sh tools/validate.sh
       - run: sh tools/test-hooks.sh
       - run: node tools/test-contribution.cjs
-      # 실행 권한 해제와 심볼릭 링크를 확인하는 항목이 있어 Windows에서는 실행하지 않는다.
-      - if: runner.os == 'macOS'
-        run: sh tools/test-apply.sh
+      - run: sh tools/test-apply.sh
