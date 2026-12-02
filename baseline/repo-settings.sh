@@ -203,6 +203,11 @@ for b in $branches; do
   else
     echo "DIFFERS $b 보호: 현재 [$(printf '%s' "$cur" | tr '\t' ' ')] 목표 [관리자 포함, force push 금지, 삭제 금지, PR 필요, 기여 검사 = $(printf '%s' "$want" | tr '\t' ' ')]"
     if [ "$apply" = 1 ]; then
+      if [ "$need_pr" = true ] && [ "$check_app" = 0 ]; then
+        echo "INFO $b 보호 변경 보류: 기여 검사 워크플로를 적용하고 첫 PR 성공을 확인한다"
+        protection_error=1
+        continue
+      fi
       [ -n "$payload" ] || { echo "INFO $b 보호: 변경에 필요한 설정을 확인하지 못했다"; protection_error=1; continue; }
       gh api -X PUT "repos/$repo/branches/$branch_ref/protection" --input - >/dev/null <<EOF
 $payload

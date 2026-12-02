@@ -170,13 +170,12 @@ expect 0 "main 직행 설정에는 PR 필수 검사를 추가하지 않음" jq -
 ' "$tmp/payload"
 
 export FIXTURE_DIRECT=0
+rm "$tmp/payload"
 expect 1 "PR 필수 브랜치는 첫 기여 검사 전까지 미완료" protect
+expect 1 "첫 기여 검사 전에는 브랜치 보호 PUT 없음" test -e "$tmp/payload"
 export FIXTURE_WORKFLOW_MISSING=1
 expect 1 "워크플로 미배포는 원격 정책 미완료" protect
-expect 0 "워크플로 미배포 시 기존 검사를 보존하고 필수 기여 검사 등록을 보류" jq -e '
-  (.required_status_checks.contexts == ["ci", "lint", "legacy"])
-  and all(.required_status_checks.checks[]; .context != "ysm-contribution-policy")
-' "$tmp/payload"
+expect 1 "워크플로 미배포 시 기존 브랜치 보호 설정을 유지" test -e "$tmp/payload"
 
 [ "$fail" = 0 ] && echo "OK"
 exit "$fail"

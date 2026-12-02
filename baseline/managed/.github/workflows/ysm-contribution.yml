@@ -3,13 +3,15 @@ name: ysm contribution policy
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited, ready_for_review]
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
   pull-requests: read
 
 concurrency:
-  group: ysm-contribution-${{ github.event.pull_request.number }}
+  group: ysm-contribution-${{ github.event.pull_request.number || github.event.merge_group.head_sha }}
   cancel-in-progress: true
 
 jobs:
@@ -25,49 +27,103 @@ jobs:
           node --input-type=module <<'JS'
           import { readFileSync } from 'node:fs';
 
-          const { pull_request: event } = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-          const api = `${process.env.GITHUB_API_URL}/repos/${process.env.GITHUB_REPOSITORY}/pulls/${event.number}`;
-          async function get(url) {
+          const { pull_request: event, merge_group: group } = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+          const repo = `${process.env.GITHUB_API_URL}/repos/${process.env.GITHUB_REPOSITORY}`;
+          async function get(url, optional = false) {
             const res = await fetch(url, { signal: AbortSignal.timeout(15_000), headers: {
               Accept: 'application/vnd.github+json',
               Authorization: `Bearer ${process.env.GH_TOKEN}`,
             } });
-            if (!res.ok) throw new Error(`PR 정보를 읽지 못했습니다. HTTP ${res.status}`);
+            if (optional && res.status === 404) return null;
+            if (!res.ok) throw new Error(`기여 검사에 필요한 GitHub 정보를 읽지 못했습니다. HTTP ${res.status}`);
             return res.json();
           }
 
-          const pr = await get(api);
-          if (pr.head.sha !== event.head.sha || pr.base.ref !== event.base.ref) {
-            throw new Error('PR이 변경되었습니다. 최신 검사 결과를 확인하세요.');
-          }
-          const work = /^(feat|fix|docs|chore|ci)\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
-          const pair = `${pr.head.ref}:${pr.base.ref}`;
-          const sync = pr.head.repo?.full_name === pr.base.repo?.full_name &&
-            ['main:develop', 'develop:main'].includes(pair);
-          const dependabot = pr.user.login === 'dependabot[bot]' && pr.head.ref.startsWith('dependabot/');
-          if (!work.test(pr.head.ref) && !sync && !dependabot) {
-            throw new Error('작업 브랜치는 feat/, fix/, docs/, chore/, ci/ 뒤에 kebab-case를 사용하세요.');
+          // Keep the covered forms aligned with the managed commit-msg hook.
+          const products = 'claude( code)?|anthropic|openai|chatgpt|codex|(github )?copilot|cursor( agent)?|gemini( cli| code assist)?';
+          const bots = 'claude(-code)?|chatgpt|codex|copilot(-swe-agent)?|cursor(agent|-agent)?|gemini(-code-assist)?';
+          const botEmail = `noreply@(anthropic|openai)\\.com|([0-9]+\\+)?((${bots})\\[bot\\]|codex|copilot|cursoragent)@users\\.noreply\\.github\\.com`;
+          const botCredit = `(${bots})\\[bot\\]([ \\t]+<[^>\\r\\n]+>)?|[^<\\r\\n]*<(${botEmail})>|(${botEmail})`;
+          const productCredit = `(${products})|\\[(${products})\\]\\(https://[^)\\s]+\\)`;
+          const marker = new RegExp(`^[ \\t]*(?:co-authored-by:[ \\t]*(${botCredit})[ \\t]*$|` +
+            `(assisted|authored|generated)-by:[ \\t]*(${botCredit}|${productCredit})[.!]?[ \\t]*$|` +
+            `(🤖[ \\t]*)?generated (with|by) (${productCredit})[.!]?[ \\t]*$|claude-session:)`, 'im');
+
+          async function allowedBranch(pr) {
+            const head = pr.head.ref;
+            const defaults = ['main', pr.base.repo.default_branch];
+            const sync = pr.head.repo?.full_name === pr.base.repo.full_name &&
+              ((head === 'develop' && defaults.includes(pr.base.ref)) ||
+               (defaults.includes(head) && pr.base.ref === 'develop'));
+            if (sync || /^(feat|fix|docs|chore|ci)\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(head) ||
+                (pr.user.login === 'dependabot[bot]' && head.startsWith('dependabot/'))) return true;
+
+            // Read approved exceptions from the target commit, never from a proposed PR change.
+            const file = await get(`${repo}/contents/.github/ysm-contribution.json?ref=${pr.base.sha}`, true);
+            if (!file) return false;
+            let config;
+            try {
+              if (file.encoding !== 'base64') throw new Error();
+              config = JSON.parse(Buffer.from(file.content, 'base64').toString('utf8'));
+            } catch {
+              throw new Error('.github/ysm-contribution.json을 읽을 수 없습니다.');
+            }
+            const prefix = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+            if (!config || Array.isArray(config) || typeof config !== 'object' ||
+                Object.keys(config).some(key => !['branchPrefixes', 'botBranches'].includes(key))) {
+              throw new Error('.github/ysm-contribution.json에 지원하지 않는 설정이 있습니다.');
+            }
+            const { branchPrefixes = [], botBranches = {} } = config;
+            if (!Array.isArray(branchPrefixes) || !branchPrefixes.every(v => typeof v === 'string' && prefix.test(v)) ||
+                !botBranches || Array.isArray(botBranches) || typeof botBranches !== 'object' ||
+                !Object.entries(botBranches).every(([login, v]) => /^[a-z0-9][a-z0-9-]*(\[bot\])?$/i.test(login) && typeof v === 'string' && prefix.test(v))) {
+              throw new Error('branchPrefixes와 botBranches의 브랜치 접두사를 확인하세요.');
+            }
+            const namespace = head.split('/')[0];
+            return head.includes('/') && (branchPrefixes.includes(namespace) ||
+              (Object.hasOwn(botBranches, pr.user.login) && botBranches[pr.user.login] === namespace));
           }
 
-          // Keep the covered forms aligned with the managed commit-msg hook.
-          const vendors = 'claude|anthropic|openai|chatgpt|codex|copilot|cursor|gemini';
-          const marker = new RegExp(`^[ \\t]*(?:(?:co-authored-by|assisted-by|authored-by|generated-by):.*(?:${vendors})|generated (?:with|by) .*(?:${vendors})|🤖|claude-session:)`, 'im');
-          if (marker.test(`${pr.title}\n${pr.body ?? ''}`)) {
-            throw new Error('PR 제목과 본문에서 AI 표식과 트레일러를 제거하세요.');
+          const sha = /^[a-f0-9]{40}$/;
+          async function checkCommits(head, base, expected, prUrl) {
+            if (!sha.test(head) || !sha.test(base)) throw new Error('검사할 커밋을 확인하지 못했습니다.');
+            const compare = !prUrl || expected > 250;
+            const endpoint = compare ? `${repo}/compare/${base}...${head}` : `${prUrl}/commits`;
+            const seen = new Set();
+            for (let page = 1; expected === undefined || seen.size < expected; page++) {
+              const result = await get(`${endpoint}?per_page=100&page=${page}`);
+              if (compare) {
+                expected ??= result.total_commits;
+                if (result.total_commits !== expected) throw new Error('비교한 커밋 수가 PR과 일치하지 않습니다.');
+              }
+              const batch = compare ? result.commits : result;
+              if (!Number.isSafeInteger(expected) || expected < 1 || !Array.isArray(batch) || !batch.length ||
+                  seen.size + batch.length > expected) break;
+              for (const { sha: id, commit } of batch) {
+                if (!sha.test(id) || seen.has(id)) throw new Error('커밋 목록이 일부만 조회되었습니다.');
+                seen.add(id);
+                if (marker.test(commit.message)) throw new Error('커밋 메시지에서 AI 표식과 트레일러를 제거하세요.');
+              }
+            }
+            if (seen.size !== expected || !seen.has(head)) {
+              throw new Error('커밋 목록이 일부만 조회되었습니다. 최신 검사를 다시 실행하세요.');
+            }
           }
-          if (!Number.isInteger(pr.commits) || pr.commits < 1 || pr.commits > 250) {
-            throw new Error('PR 커밋 전체를 검사할 수 없습니다. 250개가 넘으면 PR을 나누세요.');
-          }
-          const commits = [];
-          for (let page = 1; commits.length < pr.commits; page++) {
-            const batch = await get(`${api}/commits?per_page=100&page=${page}`);
-            if (!batch.length) break;
-            commits.push(...batch);
-          }
-          if (commits.length !== pr.commits || !commits.some(({ sha }) => sha === pr.head.sha)) {
-            throw new Error('PR 커밋 목록이 변경되었거나 일부만 조회되었습니다. 최신 검사를 다시 실행하세요.');
-          }
-          if (commits.some(({ commit }) => marker.test(commit.message))) {
-            throw new Error('PR 커밋 메시지에서 AI 표식과 트레일러를 제거하세요.');
+
+          if (group) {
+            await checkCommits(group.head_sha, group.base_sha);
+          } else {
+            const api = `${repo}/pulls/${event.number}`;
+            const pr = await get(api);
+            if (pr.head.sha !== event.head.sha || pr.base.ref !== event.base.ref || !sha.test(pr.base.sha)) {
+              throw new Error('PR이 변경되었습니다. 최신 검사 결과를 확인하세요.');
+            }
+            if (!(await allowedBranch(pr))) {
+              throw new Error('작업 브랜치에는 공통 형식(feat/, fix/, docs/, chore/, ci/ + kebab-case) 또는 프로젝트가 승인한 이름을 사용하세요.');
+            }
+            if (marker.test(`${pr.title}\n${pr.body ?? ''}`)) {
+              throw new Error('PR 제목과 본문에서 AI 표식과 트레일러를 제거하세요.');
+            }
+            await checkCommits(pr.head.sha, pr.base.sha, pr.commits, api);
           }
           JS

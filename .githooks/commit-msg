@@ -8,12 +8,16 @@
 msg_file="$1"
 [ -f "$msg_file" ] || exit 0
 tmp="$(mktemp)" || exit 0
-vendors='claude|anthropic|openai|chatgpt|codex|copilot|cursor|gemini'
+products='claude( code)?|anthropic|openai|chatgpt|codex|(github )?copilot|cursor( agent)?|gemini( cli| code assist)?'
+bots='claude(-code)?|chatgpt|codex|copilot(-swe-agent)?|cursor(agent|-agent)?|gemini(-code-assist)?'
+bot_email="noreply@(anthropic|openai)\\.com|([0-9]+\\+)?(($bots)\\[bot\\]|codex|copilot|cursoragent)@users\\.noreply\\.github\\.com"
+bot_credit="($bots)\\[bot\\]([[:space:]]+<[^>]+>)?|[^<]*<($bot_email)>|($bot_email)"
+product_credit="($products)|\\[($products)\\]\\(https://[^)[:space:]]+\\)"
 grep -vaiE \
-  -e "^[[:space:]]*co-authored-by:.*($vendors)" \
-  -e "^[[:space:]]*(assisted|authored|generated)-by:.*($vendors)" \
-  -e "^[[:space:]]*(🤖[[:space:]]*)?generated (with|by) .*($vendors)" \
-  -e '^[[:space:]]*🤖'   -e '^[[:space:]]*claude-session:' \
+  -e "^[[:space:]]*co-authored-by:[[:space:]]*($bot_credit)[[:space:]]*$" \
+  -e "^[[:space:]]*(assisted|authored|generated)-by:[[:space:]]*($bot_credit|$product_credit)[.!]?[[:space:]]*$" \
+  -e "^[[:space:]]*(🤖[[:space:]]*)?generated (with|by) ($product_credit)[.!]?[[:space:]]*$" \
+  -e '^[[:space:]]*claude-session:' \
   "$msg_file" > "$tmp" || true
 awk '
   { lines[NR] = $0 }
