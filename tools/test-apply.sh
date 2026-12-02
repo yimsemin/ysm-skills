@@ -236,14 +236,48 @@ case "$*" in
     else echo "$FIXTURE_WORKFLOW_HASH"; fi
     ;;
   'api repos/example/fixture/check-runs/123 --jq '*)
-    printf '%s\n' '{"name":"ysm-contribution-policy","conclusion":"success","app":{"slug":"github-actions","id":15368}}' | jq -r "$4"
+    printf '%s\n' '{"name":"ysm-contribution-policy","conclusion":"success","app":{"slug":"github-actions","id":15368,"node_id":"A_fixture"}}' | jq -r "$4"
     ;;
   'api repos/example/fixture/branches/main/protection --jq '*)
     [ "${FIXTURE_PROTECTION_ERROR:-0}" = 0 ] || exit 1
     jq -r "$4" "$FIXTURE_DIR/protection.json"
     ;;
   'api -X PUT repos/example/fixture/branches/main/protection --input -') cat > "$FIXTURE_DIR/payload" ;;
-  'api -X PATCH repos/example/fixture/branches/main/protection/required_status_checks --input -') cat > "$FIXTURE_DIR/checks" ;;
+  'api -X PATCH repos/example/fixture/branches/main/protection/required_status_checks --input -')
+    if jq -e '.required_status_checks == null' "$FIXTURE_DIR/protection.json" >/dev/null; then
+      echo 'gh: Required status checks not enabled (HTTP 404)' >&2
+      exit 1
+    fi
+    cat > "$FIXTURE_DIR/checks"
+    ;;
+  'api graphql -f owner=example -f name=fixture -f ref=refs/heads/main -f query='*)
+    jq -r --arg pattern "${FIXTURE_RULE_PATTERN:-main}" '
+      {data: {repository: {ref: {branchProtectionRule: {
+        id: "BPR_fixture", pattern: $pattern, requiresStatusChecks: (.required_status_checks != null)
+      }}}}}
+    ' "$FIXTURE_DIR/protection.json" | jq -r "${12}"
+    ;;
+  'api graphql -f rule=BPR_fixture -f app=A_fixture -f query='*)
+    mutation="$(printf '%s' "$8" | tr -d '[:space:]')"
+    expected="$(tr -d '[:space:]' <<'GRAPHQL'
+query=mutation($rule: ID!, $app: ID!) {
+  updateBranchProtectionRule(input: {
+    branchProtectionRuleId: $rule
+    requiresStatusChecks: true
+    requiresStrictStatusChecks: false
+    requiredStatusChecks: [{context: "ysm-contribution-policy", appId: $app}]
+  }) { branchProtectionRule { id } }
+}
+GRAPHQL
+)"
+    [ "$mutation" = "$expected" ] || exit 1
+    printf '%s\n' "$mutation" >> "$FIXTURE_DIR/mutations"
+    jq '.required_status_checks = {
+      strict: false, checks: [{context: "ysm-contribution-policy", app_id: 15368}]
+    }' "$FIXTURE_DIR/protection.json" > "$FIXTURE_DIR/updated-protection.json"
+    mv "$FIXTURE_DIR/updated-protection.json" "$FIXTURE_DIR/protection.json"
+    echo '{"data":{"updateBranchProtectionRule":{"branchProtectionRule":{"id":"BPR_fixture"}}}}'
+    ;;
   *) echo "unexpected gh call" >&2; exit 1 ;;
 esac
 SH
@@ -327,8 +361,32 @@ expect 0 "기여 검사만 별도로 등록" protect --only contribution
 expect 0 "등록 근거로 확인된 실행 URL 표시" grep -F 'https://example.invalid/runs/12' "$tmp/out"
 expect 1 "기여 검사만 등록할 때 브랜치 보호 PUT 없음" test -e "$tmp/payload"
 expect 0 "기여 검사 등록 시 기존 상태 검사 보존" jq -e '
-  .strict and (.checks | map(.context) == ["ci", "lint", "legacy", "ysm-contribution-policy"])
+  .strict and (.checks == [
+    {context: "ci", app_id: 42}, {context: "lint", app_id: -1},
+    {context: "legacy", app_id: -1}, {context: "ysm-contribution-policy", app_id: 15368}
+  ])
 ' "$tmp/checks"
+expect 1 "기존 상태 검사 갱신 시 GraphQL 변경 없음" test -e "$tmp/mutations"
+rm "$tmp/checks"
+
+jq '.enforce_admins.enabled = true | .required_status_checks = null' "$tmp/protection.json" > "$tmp/before-first-registration.json"
+cp "$tmp/before-first-registration.json" "$tmp/protection.json"
+export FIXTURE_RULE_PATTERN='*'
+expect 1 "다른 브랜치에도 적용될 수 있는 보호 규칙은 변경하지 않음" protect --only contribution
+expect 1 "브랜치 전용 규칙을 확인하지 못하면 GraphQL 변경 없음" test -e "$tmp/mutations"
+unset FIXTURE_RULE_PATTERN
+expect 0 "필수 상태 검사가 꺼진 브랜치에 기여 검사 최초 등록" protect --only contribution
+expect 0 "기여 검사 최초 등록 결과 표시" grep -Fx 'SET main 기여 검사' "$tmp/out"
+expect 0 "최초 등록 시 앱 연결과 기존 보호 설정 보존" jq -e --slurpfile before "$tmp/before-first-registration.json" '
+  . == ($before[0] | .required_status_checks = {
+    strict: false, checks: [{context: "ysm-contribution-policy", app_id: 15368}]
+  })
+' "$tmp/protection.json"
+expect 1 "최초 등록 시 브랜치 보호 PUT 없음" test -e "$tmp/payload"
+expect 0 "이미 연결된 기여 검사는 그대로 유지" protect --only contribution
+expect 0 "재실행 시 기여 검사가 연결되어 있음을 표시" grep -Fx 'SAME main 기여 검사' "$tmp/out"
+expect 1 "재실행 시 필수 상태 검사 PATCH 없음" test -e "$tmp/checks"
+expect 0 "최초 등록과 재실행에서 GraphQL 변경은 한 번만 호출" awk 'END { exit (NR != 1) }' "$tmp/mutations"
 
 export FIXTURE_VISIBILITY=public FIXTURE_FORK_POLICY=all_external_contributors
 expect 0 "기존의 더 엄격한 포크 승인 유지" protect --only security

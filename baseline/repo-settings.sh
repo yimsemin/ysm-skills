@@ -131,6 +131,7 @@ fi
 # 3) 브랜치 보호
 # 먼저 워크플로가 실제 PR에서 성공해야 GitHub Actions를 검사 결과의 출처로 지정할 수 있다.
 policy_app=0
+policy_app_node=
 policy_run=
 workflow_note='기본 브랜치에 최신 ysm-contribution.yml을 반영하고 활성화한다'
 workflow_path='.github/workflows/ysm-contribution.yml'
@@ -158,10 +159,15 @@ EOF
     [ -n "$workflow_sha" ] || continue
     case "$check_run" in ''|*[!0-9]*) continue ;; esac
     [ "$(gh api "repos/$repo/contents/$workflow_path?ref=$workflow_sha" --jq '.sha' 2>/dev/null || true)" = "$workflow_hash" ] || continue
-    app="$(gh api "repos/$repo/check-runs/$check_run" --jq '
-      select(.name == "ysm-contribution-policy" and .conclusion == "success" and .app.slug == "github-actions") | .app.id' 2>/dev/null)" || continue
+    app_info="$(gh api "repos/$repo/check-runs/$check_run" --jq '
+      select(.name == "ysm-contribution-policy" and .conclusion == "success" and .app.slug == "github-actions")
+      | [.app.id, .app.node_id] | @tsv' 2>/dev/null)" || continue
+    IFS='	' read -r app app_node <<EOF
+$app_info
+EOF
     case "$app" in ''|0|*[!0-9]*) continue ;; esac
     policy_app="$app"
+    policy_app_node="$app_node"
     policy_run="$run_url"
     break
   done <<EOF
@@ -200,7 +206,8 @@ protection_settings() {
       ($policy_app == 0 or any(.required_status_checks.checks[]?; .context == "ysm-contribution-policy" and .app_id == $policy_app)),
       (.required_pull_request_reviews.required_approving_review_count // 0),
       (.required_pull_request_reviews | (.require_code_owner_reviews == true or .require_last_push_approval == true)),
-      (any(.required_status_checks.checks[]?; .context == "ysm-contribution-policy" and .app_id > 0))
+      (any(.required_status_checks.checks[]?; .context == "ysm-contribution-policy" and .app_id > 0)),
+      (.required_status_checks != null)
     ] | @tsv),
     ({
       required_status_checks: (.required_status_checks | if $policy_app != 0 then policy_checks($policy_app) elif . then existing_checks else null end),
@@ -218,6 +225,41 @@ protection_settings() {
     (if $policy_app == 0 then empty else (.required_status_checks | policy_checks($policy_app) | @json) end)
   '
 }
+
+# 필수 상태 검사가 비활성화된 규칙에는 REST PATCH 대신 검사 설정만 활성화한다.
+enable_policy_check() {
+  [ -n "$policy_app_node" ] || {
+    echo "INFO $1 기여 검사: GitHub Actions 앱 ID를 확인하지 못했다" >&2
+    return 1
+  }
+  rule="$(gh api graphql -f owner="${repo%%/*}" -f name="${repo#*/}" -f ref="refs/heads/$1" -f query='
+    query($owner: String!, $name: String!, $ref: String!) {
+      repository(owner: $owner, name: $name) {
+        ref(qualifiedName: $ref) {
+          branchProtectionRule { id pattern requiresStatusChecks }
+        }
+      }
+    }' --jq '
+    .data.repository.ref.branchProtectionRule
+    | select(.requiresStatusChecks == false) | [.pattern, .id] | @tsv')" || return 1
+  IFS='	' read -r pattern rule_id <<EOF
+$rule
+EOF
+  [ "$pattern" = "$1" ] && [ -n "$rule_id" ] || {
+    echo "INFO $1 기여 검사: 필수 상태 검사가 꺼진 브랜치 전용 보호 규칙을 확인하지 못했다" >&2
+    return 1
+  }
+  gh api graphql -f rule="$rule_id" -f app="$policy_app_node" -f query='
+    mutation($rule: ID!, $app: ID!) {
+      updateBranchProtectionRule(input: {
+        branchProtectionRuleId: $rule
+        requiresStatusChecks: true
+        requiresStrictStatusChecks: false
+        requiredStatusChecks: [{context: "ysm-contribution-policy", appId: $app}]
+      }) { branchProtectionRule { id } }
+    }' >/dev/null
+}
+
 branches="$defb"
 [ "$defb" = main ] || ! gh api "repos/$repo/branches/main" >/dev/null 2>&1 || branches="$branches main"
 [ "$has_develop" != true ] || [ "$defb" = develop ] || branches="$branches develop"
@@ -261,10 +303,15 @@ for b in $branches; do
       else
         echo "DIFFERS $b 기여 검사"
         if [ "$apply" = 1 ]; then
-          checks="$(printf '%s\n' "$snapshot" | sed -n '3p')"
-          gh api -X PATCH "repos/$repo/branches/$branch_ref/protection/required_status_checks" --input - >/dev/null <<EOF
+          if [ "$(printf '%s\n' "$cur" | cut -f9)" = true ]; then
+            checks="$(printf '%s\n' "$snapshot" | sed -n '3p')"
+            gh api -X PATCH "repos/$repo/branches/$branch_ref/protection/required_status_checks" --input - >/dev/null <<EOF
 $checks
 EOF
+          elif ! enable_policy_check "$b"; then
+            protection_error=1
+            continue
+          fi
           echo "SET $b 기여 검사"
         fi
       fi
