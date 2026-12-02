@@ -53,3 +53,13 @@ AGENTS.md rev=1443433246
 AGENTS.md rev=2550087758
 .github/workflows/ysm-contribution.yml ebff12799796f4c458f9f1c9563a41a45a244862
 .github/workflows/ysm-contribution.yml b5dceca3e4496e03f2ad256b93343ac1d9508035
+
+# 필요한 갱신은 require <경로> <이전 식별자>를 같은 커밋에 기록한다.
+# Git blob ID는 커밋 전에 git hash-object로 구할 수 있다.
+require .githooks/commit-msg d011823c9c2e88614bdb46ce20da13086112b5e8
+require .githooks/commit-msg 5278902bfa0e2f87b4dcfac0db5dd4290c1da4c9
+require .githooks/pre-commit c368c554a552c8d3bc65e606587ff7e1546168e1
+require .githooks/pre-commit 84d5f5dc771da630741993451c1728a7d90f50c2
+require .githooks/pre-commit d878b41f3c22d9f8bb790dcf85cab6dbbf4c9317
+require .githooks/pre-push 8e05c25b949e9d010743ba8735fcbe1943caafb7
+require .githooks/pre-push 064e83d5645adc4260d0c1dc9f378801bf3c39d9

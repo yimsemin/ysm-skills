@@ -7,6 +7,10 @@ description: Apply, inspect or update common project settings in an empty folder
 
 사용자가 작업하는 프로젝트 폴더의 공통 설정을 적용·점검한다. 프로젝트 목적, 스택, 조건부 규칙을 먼저 정하고 싶다면 [프로젝트 운영 기준 가이드](../../docs/project-operating-guide.md)를 별도로 사용한다.
 
+## GitHub 저장소 전체 조사
+
+`ysm-skills` 폴더에서 “내 GitHub 저장소의 ysm-skills 적용 상태를 전체 조사해줘”라고 하면 이 체크아웃의 기준을 사용해 `sh tools/audit-projects.sh`를 실행한다. 대상이 지정되면 `소유자/저장소`를 인수로 넘긴다. 대상이 없으면 로그인한 계정이 소유한 미보관 저장소를 조회한다. 관리 파일과 GitHub 설정을 읽고, 조치와 결정 항목을 저장소의 `.cache/` 아래 Markdown 리포트에 쓴다. 채팅에는 스크립트가 출력한 요약과 리포트 링크를 전달한다. 특정 근거를 따로 요청받았을 때 해당 부분을 읽는다.
+
 ## 1. 정본과 대상 확인
 
 <!-- ysm-locate:start -->

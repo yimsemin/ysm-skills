@@ -57,6 +57,7 @@ UI·사용자 문구·로컬 서버의 프로젝트별 기준은 항목마다 �
 | --- | --- | --- | --- |
 | [Cloudflare Pages 배포](cloudflare-pages.md) | GitHub 저장소를 연결하고 프로덕션·미리보기 브랜치, 빌드·출력 경로, 도메인을 설정하고 검증한다. | Cloudflare의 Pages 프로젝트 설정 | `ysm-skills` 전용 [`deploy-cloudflare-pages`](../.agents/skills/deploy-cloudflare-pages/SKILL.md) |
 | [여러 저장소 적용 상태 점검](../tools/check-projects.sh) | GitHub 기본 브랜치의 관리 파일을 확인한다. | 저장소별 상태와 기여 검사 미설치 여부 | [GitHub 저장소 점검](../baseline/project-standard.md#github-저장소-점검) |
+| [GitHub 저장소 전체 조사](../tools/audit-projects.sh) | 소유한 미보관 저장소의 관리 파일과 GitHub 병합·보안·브랜치 보호·기여 검사 설정을 함께 조회한다. 스크립트가 조치 권장과 결정 항목을 작성한다. | Git에서 제외되는 `.cache/`의 Markdown 리포트 | `ysm-skills`에서 `sh tools/audit-projects.sh` |
 | [기존 로컬 저장소 일괄 갱신](../tools/refresh-projects.sh) | 기존 관리 파일을 한 번에 갱신한다. | 갱신·최신 개수와 확인할 대상 | [일괄 갱신 절차](../baseline/project-standard.md#적용한-저장소-일괄-갱신) |
 | [Claude Code 플러그인 배포](../.claude-plugin/marketplace.json) | 재사용 스킬을 마켓플레이스에서 설치하고 업데이트할 수 있도록 배포한다. | `ysm-skills` 마켓플레이스와 설치된 `ysm` 플러그인 | [플러그인 설치 안내](../README.md#claude-code-플러그인-설치-선택) |
 | [저장소 자체 검증](../.github/workflows/validate.yml) | 스킬·셸 형식과 관리 파일의 일치를 확인하고, 훅과 베이스라인 적용 흐름의 회귀를 검사한다. | 로컬 검증과 GitHub Actions의 `CI` | `sh tools/validate.sh` 및 [회귀 테스트](../AGENTS.md#실행과-검증) |

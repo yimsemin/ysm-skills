@@ -205,7 +205,8 @@ cat > "$tmp/bin/gh" <<'SH'
 #!/bin/sh
 case "$*" in
   'api repos/example/fixture --jq '*) printf 'true\ttrue\tfalse\tfalse\tPR_TITLE\tPR_BODY\tmain\t%s\tfalse\tenabled\tenabled\n' "${FIXTURE_VISIBILITY:-private}" ;;
-  'api repos/example/fixture/branches/develop') exit 1 ;;
+  'api --paginate user/repos?'*) jq -nr '[{full_name:"example/fixture", archived:false}, {full_name:"example/archived", archived:true}] | '"$5" ;;
+  'api repos/example/fixture/branches/develop') echo 'gh: Branch not found (HTTP 404)' >&2; exit 1 ;;
   'api repos/example/fixture/git/trees/HEAD?recursive=1 --jq '*)
     if [ "${FIXTURE_REMOTE_WORKFLOW:-0}" = 1 ]; then
       cat "$FIXTURE_DIR/tree"
@@ -222,7 +223,9 @@ case "$*" in
     printf 'fixture\tUser\n'
     if [ "${FIXTURE_DIRECT:-0}" = 0 ] && [ "${FIXTURE_SOLO:-0}" = 0 ]; then printf 'reviewer\tUser\n'; fi
     ;;
-  'api repos/example/fixture/vulnerability-alerts') exit 0 ;;
+  'api repos/example/fixture/vulnerability-alerts')
+    if [ "${FIXTURE_ALERTS_ERROR:-0}" = 1 ]; then echo 'gh: Forbidden (HTTP 403)' >&2; exit 1; fi
+    exit 0 ;;
   'api repos/example/fixture/actions/permissions/fork-pr-contributor-approval --jq .approval_policy') echo "$FIXTURE_FORK_POLICY" ;;
   'api -X PUT repos/example/fixture/actions/permissions/fork-pr-contributor-approval -f '*) printf '%s\n' "$6" > "$FIXTURE_DIR/fork-policy" ;;
   'api repos/example/fixture/contents/.github/workflows/ysm-contribution.yml --jq .sha')
@@ -250,6 +253,8 @@ case "$*" in
     [ "${FIXTURE_PROTECTION_ERROR:-0}" = 0 ] || exit 1
     jq -r "$4" "$FIXTURE_DIR/protection.json"
     ;;
+  'api --paginate repos/example/fixture/rules/branches/main?'*)
+    if [ "${FIXTURE_RULESETS:-0}" = 1 ]; then echo required_status_checks; fi ;;
   'api -X PUT repos/example/fixture/branches/main/protection --input -') cat > "$FIXTURE_DIR/payload" ;;
   'api -X PATCH repos/example/fixture/branches/main/protection/required_status_checks --input -')
     if jq -e '.required_status_checks == null' "$FIXTURE_DIR/protection.json" >/dev/null; then
@@ -429,6 +434,93 @@ rm "$tmp/fork-policy"
 export FIXTURE_FORK_POLICY=first_time_contributors_new_to_github
 expect 0 "최소 기준보다 약한 기존 포크 승인은 강화" protect --only security
 expect 0 "포크 승인 최소 기준 확인" grep -Fx 'approval_policy=first_time_contributors' "$tmp/fork-policy"
+
+audit_source="$tmp/audit source"
+mkdir -p "$audit_source/tools" "$audit_source/baseline"
+cp "$root/.gitignore" "$audit_source/"
+cp "$root/tools/audit-projects.sh" "$root/tools/check-projects.sh" "$audit_source/tools/"
+cp "$root/baseline/agents-block.md" "$root/baseline/managed-history.txt" "$root/baseline/repo-settings.sh" "$audit_source/baseline/"
+cp -R "$root/baseline/managed" "$audit_source/baseline/"
+git -C "$audit_source" init -q
+git -C "$audit_source" add .
+git -C "$audit_source" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm "chore: initialize audit fixture"
+{
+  printf '<!-- ysm-baseline:start rev=%s -->\n' "$(cksum < "$root/baseline/agents-block.md" | cut -d' ' -f1)"
+  cat "$root/baseline/agents-block.md"
+  echo '<!-- ysm-baseline:end -->'
+} > "$tmp/remote-agents"
+{
+  printf 'false\n100644\t%s\tAGENTS.md\n' "$(git hash-object "$tmp/remote-agents")"
+  for rel in .githooks/commit-msg .githooks/pre-commit .githooks/pre-push .github/pull_request_template.md .github/workflows/ysm-contribution.yml; do
+    case "$rel" in .githooks/commit-msg|.githooks/pre-push) mode=100755 ;; *) mode=100644 ;; esac
+    printf '%s\t%s\t%s\n' "$mode" "$(git hash-object "$root/baseline/managed/$rel")" "$rel"
+  done
+} > "$tmp/tree"
+audit_projects() (
+  unset GITHUB_ACTIONS
+  PATH="$tmp/bin:$PATH" sh "$audit_source/tools/audit-projects.sh" "$@"
+)
+export FIXTURE_FORK_POLICY=first_time_contributors FIXTURE_ALERTS_ERROR=1 FIXTURE_REMOTE_WORKFLOW=1
+cp "$tmp/before-first-registration.json" "$tmp/protection.json"
+rm "$tmp/mutations"
+rm -f "$tmp/checks" "$tmp/fork-policy" "$tmp/payload"
+expect 2 "전체 조사는 보안 알림 조회 실패를 반환하면서 리포트를 남김" audit_projects
+cp "$tmp/out" "$tmp/audit-output"
+audit_report="$(sed -n 's/^리포트 //p' "$tmp/out")"
+expect 0 "리포트는 Git 추적에서 제외됨" git -C "$audit_source" check-ignore -q "$audit_report"
+expect 0 "보관한 저장소를 제외하고 한 곳만 조회" grep -F '조사 1개 |' "$tmp/audit-output"
+expect 1 "표준 출력에 저장소 이름을 공개하지 않음" grep -F 'example/fixture' "$tmp/audit-output"
+expect 0 "저장소별 조치·결정 건수를 표에 표시" grep -Fx '| `example/fixture` | 2 | 0 | 2 |' "$audit_report"
+expect 0 "표 아래에 저장소별 상세와 점검 근거 제공" grep -F '<summary>example/fixture</summary>' "$audit_report"
+expect 0 "실행 권한 누락을 최소 기준 미달로 표시" grep -Fx -- '- 최소 기준 미달 1개' "$audit_report"
+expect 0 "훅 내용이 같아도 실행 권한을 조치로 안내" grep -F '파일 모드 100644 → 100755' "$audit_report"
+expect 0 "성공 기록이 있는 기여 검사의 필수 연결을 안내" grep -F '성공한 기록이 있는 ysm-contribution-policy를 필수 검사로 연결' "$audit_report"
+expect 0 "보안 알림 조회 실패는 재조회로 안내" grep -F 'Dependabot 보안 알림 상태를 다시 조회' "$audit_report"
+expect 1 "조회 실패를 보안 기능 꺼짐으로 보고하지 않음" grep -F 'Dependabot 보안 알림을 켭니다.' "$audit_report"
+expect 1 "전체 조사에서 브랜치 보호 PUT 없음" test -e "$tmp/payload"
+expect 1 "전체 조사에서 필수 검사 PATCH 없음" test -e "$tmp/checks"
+expect 1 "전체 조사에서 GraphQL 변경 없음" test -e "$tmp/mutations"
+
+export FIXTURE_ALERTS_ERROR=0 FIXTURE_RULESETS=1
+expect 0 "차이는 있어도 전체 조회는 정상 완료" audit_projects example/fixture
+audit_report="$(sed -n 's/^리포트 //p' "$tmp/out")"
+expect 0 "활성 Rulesets는 실제 보호 정책 검토로 안내" grep -F '활성 Rulesets와 기존 브랜치 보호를 함께 검토' "$audit_report"
+expect 1 "Rulesets가 있으면 기존 브랜치 보호만 보고 필수 검사 누락으로 판단하지 않음" grep -F '성공한 기록이 있는 ysm-contribution-policy를 필수 검사로 연결' "$audit_report"
+
+audit_files() (
+  unset GITHUB_ACTIONS
+  PATH="$tmp/bin:$PATH" sh "$audit_source/tools/check-projects.sh" --audit example/fixture
+)
+# 알려진 이전 배포본은 갱신 요건에 해당할 때만 조치로 표시한다.
+awk -F '\t' 'BEGIN {OFS="\t"}
+  $3 == ".githooks/pre-commit" {$1 = "100755"}
+  $3 == ".github/pull_request_template.md" {$2 = "a79e5bb08dc17f86baf36192e5bec1090b9f3669"}
+  $3 == ".github/workflows/ysm-contribution.yml" {$2 = "b5dceca3e4496e03f2ad256b93343ac1d9508035"}
+  {print}' "$tmp/tree" > "$tmp/updated-tree"
+mv "$tmp/updated-tree" "$tmp/tree"
+expect 1 "파일 내용 차이를 상세 근거에 남김" audit_files
+cp "$tmp/out" "$tmp/audit-file-output"
+expect 0 "알려진 이전 템플릿을 상세 근거에 표시" grep -F 'pull_request_template.md 이전 배포본 사용' "$tmp/audit-file-output"
+expect 1 "내용 차이만으로 조치나 결정 항목을 만들지 않음" grep -Eq '^AUDIT[[:space:]]+(act|decide)' "$tmp/audit-file-output"
+expect 0 "이전 템플릿과 워크플로도 최소 기준 충족" grep -Eq 'baseline[[:space:]]+example/fixture[[:space:]]+met$' "$tmp/audit-file-output"
+awk -F '\t' 'BEGIN {OFS="\t"} $3 == ".githooks/pre-push" {$2 = "8e05c25b949e9d010743ba8735fcbe1943caafb7"} {print}' "$tmp/tree" > "$tmp/updated-tree"
+mv "$tmp/updated-tree" "$tmp/tree"
+expect 1 "최소 기준에 미달한 이전 훅 감지" audit_files
+expect 0 "AGENTS.md가 최신이어도 필요한 훅 갱신을 안내" grep -F '최소 기준에 미달한 관리 파일을 갱신합니다.' "$tmp/out"
+awk -F '\t' 'BEGIN {OFS="\t"} $3 == ".githooks/pre-push" {$2 = "unknown"} {print}' "$tmp/tree" > "$tmp/updated-tree"
+mv "$tmp/updated-tree" "$tmp/tree"
+expect 1 "출처를 모르는 훅 감지" audit_files
+expect 0 "출처 미확인 파일은 확인 필요로 표시" grep -Eq 'baseline[[:space:]]+example/fixture[[:space:]]+review$' "$tmp/out"
+
+cat > "$tmp/remote-agents" <<'MARKDOWN'
+<!-- ysm-baseline:start -->
+## 공통 작업 규칙
+### Git
+릴리스에는 release-project를 사용한다.
+<!-- ysm-baseline:end -->
+MARKDOWN
+expect 1 "이전 공통 규칙 형식을 감지" audit_files
+expect 0 "이전 공통 규칙과 Git 훅 이관을 안내" grep -F '이전 공통 규칙과 Git 훅을 현재 베이스라인으로 이관' "$tmp/out"
 
 [ "$fail" = 0 ] && echo "OK"
 exit "$fail"

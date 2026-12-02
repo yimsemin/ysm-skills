@@ -1,6 +1,6 @@
 #!/bin/sh
 # 저장소의 GitHub 병합 설정과 브랜치 보호를 베이스라인 표준과 비교한다. --apply일 때만 바꾼다.
-# 사용: repo-settings.sh [--apply] [--only merge|security|protection|contribution]
+# 사용: repo-settings.sh [--apply | --audit] [--only merge|security|protection|contribution]
 #                      [--fork-approval first_time_contributors|all_external_contributors] [소유자/저장소]   (생략하면 현재 폴더의 원격 저장소)
 # 표준:
 #   병합 방식  squash 허용(커밋 메시지는 PR 제목+본문), rebase 금지, merge commit은 develop이 있을 때만 허용
@@ -16,11 +16,13 @@
 set -eu
 
 apply=0
+audit=0
 only=all
 fork_approval=
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --apply) apply=1; shift ;;
+    --audit) audit=1; shift ;;
     --only)
       case "${2:-}" in merge|security|protection|contribution) only="$2" ;;
         *) echo "--only에는 merge, security, protection, contribution 중 하나를 입력한다" >&2; exit 2 ;;
@@ -36,22 +38,61 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 [ "$#" -le 1 ] || exit 2
+[ "$audit" = 0 ] || { [ "$apply" = 0 ] && [ "$only" = all ] || exit 2; }
 repo="${1:-$(gh repo view --json nameWithOwner -q .nameWithOwner)}"
 
-info="$(gh api "repos/$repo" --jq '[.permissions.admin, .allow_squash_merge, .allow_merge_commit, .allow_rebase_merge, (.squash_merge_commit_title // "none"), (.squash_merge_commit_message // "none"), .default_branch, .visibility, (.archived == false and (now - (.pushed_at | fromdateiso8601)) < 31536000), (.security_and_analysis.secret_scanning.status // "none"), (.security_and_analysis.secret_scanning_push_protection.status // "none")] | @tsv')"
+finding() {
+  [ "$audit" = 0 ] || printf 'AUDIT\t%s\t%s\t%s\n' "$1" "${3:-$repo}" "$2"
+}
+
+info="$(gh api "repos/$repo" --jq '[.permissions.admin, .allow_squash_merge, .allow_merge_commit, .allow_rebase_merge, (.squash_merge_commit_title // "none"), (.squash_merge_commit_message // "none"), .default_branch, .visibility, (.archived == false and (now - ((.pushed_at // .created_at) | fromdateiso8601)) < 31536000), (.security_and_analysis.secret_scanning.status // "none"), (.security_and_analysis.secret_scanning_push_protection.status // "none")] | @tsv')" || {
+  finding error 'GitHub 저장소 설정을 다시 조회합니다.'
+  exit 2
+}
 IFS='	' read -r admin sq mc rb sqt sqm defb vis active ss sspp <<EOF
 $info
 EOF
-[ "$admin" = "true" ] || { echo "INFO $repo: admin 권한이 없어 원격 정책을 확인·적용하지 못한다"; exit 1; }
-[ "$defb" = "main" ] || echo "INFO 기본 브랜치가 main이 아니다: $defb"
+[ "$admin" = "true" ] || {
+  echo "INFO $repo: admin 권한이 없어 원격 정책을 확인·적용하지 못한다"
+  finding error '관리자 권한이 있는 GitHub 인증으로 저장소 설정을 다시 조회합니다.'
+  exit 1
+}
+if [ "$defb" != main ]; then
+  echo "INFO 기본 브랜치가 main이 아니다: $defb"
+  finding decide '기존 브랜치와 배포·자동화 의존성을 확인하고 기본 브랜치를 main으로 옮길지 결정합니다.'
+fi
+
+branch_exists() {
+  if branch_response="$(gh api "repos/$repo/branches/$1" 2>&1)"; then return 0; fi
+  if [ "$audit" = 1 ]; then
+    case "$branch_response" in
+      *'Branch not found (HTTP 404)'*|*'Not Found (HTTP 404)'*) ;;
+      *)
+        echo "INFO $1 브랜치 조회 실패"
+        finding error '브랜치 존재 여부를 다시 조회합니다.' "$repo ($1)"
+        return 2 ;;
+    esac
+  fi
+  return 1
+}
 
 has_develop=false
 if [ "$only" != security ]; then
-  gh api "repos/$repo/branches/develop" >/dev/null 2>&1 && has_develop=true
+  if branch_exists develop; then has_develop=true; elif [ "$?" = 2 ]; then has_develop=unknown; fi
 fi
 direct_main=false
 if [ "$only" != merge ] && [ "$only" != security ]; then
-  gh api -H "Accept: application/vnd.github.raw" "repos/$repo/contents/AGENTS.md" 2>/dev/null | grep -q '^<!-- ysm:direct-main -->' && direct_main=true
+  if agents="$(gh api -H "Accept: application/vnd.github.raw" "repos/$repo/contents/AGENTS.md" 2>&1)"; then
+    printf '%s\n' "$agents" | grep -q '^<!-- ysm:direct-main -->' && direct_main=true
+  elif [ "$audit" = 1 ]; then
+    case "$agents" in
+      *'Not Found (HTTP 404)'*|*'This repository is empty. (HTTP 404)'*) ;;
+      *)
+        echo "INFO main 직행 선언 조회 실패"
+        finding error 'AGENTS.md의 main 직행 선언을 다시 조회합니다.'
+        direct_main=unknown ;;
+    esac
+  fi
   # 쓰기 권한자 수(소유자 포함). 조회 실패는 확인된 0명과 구분한다.
   if logins="$(gh api --paginate "repos/$repo/collaborators?per_page=100" --jq '.[] | select(.permissions.push) | [.login, .type] | @tsv' 2>/dev/null)"; then
     writers="$(printf '%s\n' "$logins" | awk 'NF { count++ } END { print count+0 }')"
@@ -60,9 +101,11 @@ if [ "$only" != merge ] && [ "$only" != security ]; then
     writers=""
     human_writers=""
     echo "INFO 쓰기 권한자 조회 실패"
+    finding error '쓰기 권한자 수를 다시 확인합니다.'
   fi
   if [ -n "$writers" ] && [ "$writers" -ne 1 ] && [ "$direct_main" = true ]; then
     echo "DIFFERS ysm:direct-main 선언: 쓰기 권한자가 ${writers}명이다. AGENTS.md에서 선언을 지운다"
+    finding decide '쓰기 권한자를 확인하고 main 직행 예외를 정리합니다.'
     direct_main=false
   fi
 fi
@@ -75,10 +118,11 @@ if [ "$only" = all ] || [ "$only" = merge ]; then
   want_mc="$has_develop"
   diff=0
   check allow_squash_merge "$sq" true
-  check allow_merge_commit "$mc" "$want_mc"
+  [ "$want_mc" = unknown ] || check allow_merge_commit "$mc" "$want_mc"
   check allow_rebase_merge "$rb" false
   check squash_merge_commit_title "$sqt" PR_TITLE
   check squash_merge_commit_message "$sqm" PR_BODY
+  [ "$diff" = 0 ] || finding act 'GitHub 병합 방식과 squash 메시지 설정을 표준에 맞춥니다.'
   if [ "$diff" = 1 ] && [ "$apply" = 1 ]; then
     gh api -X PATCH "repos/$repo" \
       -F allow_squash_merge=true -F "allow_merge_commit=$want_mc" -F allow_rebase_merge=false \
@@ -89,35 +133,64 @@ fi
 
 # 2) 보안
 if [ "$only" = all ] || [ "$only" = security ]; then
-  if gh api "repos/$repo/vulnerability-alerts" >/dev/null 2>&1; then alerts=true; else alerts=false; fi
-  diff=0; check vulnerability_alerts "$alerts" true
+  if alerts_response="$(gh api "repos/$repo/vulnerability-alerts" 2>&1)"; then
+    alerts=true
+  else
+    case "$alerts_response" in
+      *'Vulnerability alerts are disabled.'*) alerts=false ;;
+      *) alerts=unknown ;;
+    esac
+  fi
+  diff=0
+  if [ "$alerts" = unknown ]; then
+    echo "INFO Dependabot 보안 알림 조회 실패"
+    finding error 'Dependabot 보안 알림 상태를 다시 조회합니다.'
+  else
+    check vulnerability_alerts "$alerts" true
+    [ "$diff" = 0 ] || finding act 'Dependabot 보안 알림을 켭니다.'
+  fi
   [ "$diff" = 1 ] && [ "$apply" = 1 ] && gh api -X PUT "repos/$repo/vulnerability-alerts" >/dev/null && echo "SET vulnerability_alerts"
   if [ "$active" = true ]; then
-    fixes="$(gh api "repos/$repo/automated-security-fixes" --jq .enabled 2>/dev/null || echo false)"
-    diff=0; check automated_security_fixes "$fixes" true
+    fixes="$(gh api "repos/$repo/automated-security-fixes" --jq .enabled 2>/dev/null)" || fixes=unknown
+    diff=0
+    case "$fixes" in
+      true|false)
+        check automated_security_fixes "$fixes" true
+        [ "$diff" = 0 ] || finding act 'Dependabot 자동 보안 업데이트를 켭니다.' ;;
+      *)
+        echo "INFO Dependabot 자동 보안 업데이트 조회 실패"
+        finding error 'Dependabot 자동 보안 업데이트 상태를 다시 조회합니다.' ;;
+    esac
     [ "$diff" = 1 ] && [ "$apply" = 1 ] && gh api -X PUT "repos/$repo/automated-security-fixes" >/dev/null && echo "SET automated_security_fixes"
   else
     echo "INFO 보관했거나 1년 넘게 푸시가 없는 저장소라 보안 업데이트는 점검하지 않는다"
   fi
   if [ "$vis" = public ]; then
     diff=0; check secret_scanning "$ss" enabled; check secret_scanning_push_protection "$sspp" enabled
+    [ "$diff" = 0 ] || finding act '공개 저장소의 비밀값 스캔과 푸시 보호 설정을 확인하고 표준에 맞춥니다.'
     if [ "$diff" = 1 ] && [ "$apply" = 1 ]; then
       gh api -X PATCH "repos/$repo" --input - >/dev/null <<'EOF'
 {"security_and_analysis":{"secret_scanning":{"status":"enabled"},"secret_scanning_push_protection":{"status":"enabled"}}}
 EOF
       echo "SET 비밀값 스캔"
     fi
-    fork="$(gh api "repos/$repo/actions/permissions/fork-pr-contributor-approval" --jq .approval_policy)"
+    fork="$(gh api "repos/$repo/actions/permissions/fork-pr-contributor-approval" --jq .approval_policy)" || {
+      [ "$audit" = 1 ] || exit 1
+      fork=unknown
+    }
     fork_target="$fork_approval"
     if [ -z "$fork_target" ]; then
       case "$fork" in
         first_time_contributors_new_to_github) fork_target=first_time_contributors ;;
         first_time_contributors|all_external_contributors) fork_target="$fork" ;;
-        *) echo "INFO fork_pr_approval: 현재 승인 정책을 확인하지 못했다" ;;
+        *)
+          echo "INFO fork_pr_approval: 현재 승인 정책을 확인하지 못했다"
+          finding error '포크 PR 워크플로 실행 승인 정책을 다시 조회합니다.' ;;
       esac
     fi
     diff=0
     if [ -n "$fork_target" ]; then check fork_pr_approval "$fork" "$fork_target"; fi
+    [ "$diff" = 0 ] || finding act '포크 PR 워크플로에 모든 첫 기여자 이상으로 실행 승인을 요구합니다.'
     if [ "$diff" = 1 ] && [ "$apply" = 1 ]; then
       gh api -X PUT "repos/$repo/actions/permissions/fork-pr-contributor-approval" -f "approval_policy=$fork_target" >/dev/null
       echo "SET fork_pr_approval"
@@ -143,16 +216,36 @@ policy_app=0
 policy_app_node=
 policy_run=
 workflow_note='기본 브랜치에 최신 ysm-contribution.yml을 반영하고 활성화한다'
+workflow_action='기본 브랜치에 최신 ysm-contribution.yml을 반영하거나 활성화한 뒤 PR에서 실행합니다.'
+workflow_unverified=false
 workflow_path='.github/workflows/ysm-contribution.yml'
 here="$(cd "$(dirname "$0")" && pwd)"
 workflow_hash="$(git hash-object "$here/managed/$workflow_path")"
+workflow_value() {
+  if value="$(gh api "repos/$repo/$1" --jq "$2" 2>&1)"; then
+    printf '%s' "$value"
+  elif [ "$audit" = 1 ]; then
+    case "$value" in *'Not Found (HTTP 404)'*) ;; *) printf '%s' unknown ;; esac
+  fi
+}
+workflow_remote=
+workflow_state=
+if [ "$only" != protection ]; then
+  workflow_remote="$(workflow_value "contents/$workflow_path" .sha)"
+  if [ "$workflow_remote" = "$workflow_hash" ]; then
+    workflow_state="$(workflow_value "actions/workflows/ysm-contribution.yml" .state)"
+  fi
+  if [ "$workflow_remote" = unknown ] || [ "$workflow_state" = unknown ]; then
+    workflow_unverified=true
+  fi
+fi
 if [ "$only" != protection ] &&
-  [ "$(gh api "repos/$repo/contents/$workflow_path" --jq '.sha' 2>/dev/null || true)" = "$workflow_hash" ] &&
-  [ "$(gh api "repos/$repo/actions/workflows/ysm-contribution.yml" --jq '.state' 2>/dev/null || true)" = active ]; then
+  [ "$workflow_remote" = "$workflow_hash" ] && [ "$workflow_state" = active ]; then
   workflow_note='최근 7일 이내에 현재 정의로 성공한 검사를 확인하지 못했다. 최신 워크플로가 포함된 PR에서 새로 실행한 뒤 다시 점검한다'
+  workflow_action='최신 기여 검사로 PR에서 성공 기록을 만든 뒤 필수 검사 연결을 다시 점검합니다.'
   runs="$(gh api "repos/$repo/actions/workflows/ysm-contribution.yml/runs?event=pull_request&status=success&per_page=100" --jq '
     .workflow_runs[] | select((.updated_at | fromdateiso8601) >= now - 604800)
-    | [.id, .run_attempt, .html_url] | @tsv' 2>/dev/null)" || runs=
+    | [.id, .run_attempt, .html_url] | @tsv' 2>/dev/null)" || { runs=; workflow_unverified=true; }
   while IFS='	' read -r run attempt run_url; do
     case "$run:$attempt" in :*|*:|*[!0-9:]*) continue ;; esac
     # PR 실행의 head_sha 대신 해당 실행 시도가 기록한 워크플로 커밋을 확인한다.
@@ -161,16 +254,18 @@ if [ "$only" != protection ] &&
         and ((.completed_at | fromdateiso8601) >= now - 604800))
       | .check_run_url as $check
       | .steps[] | select(.conclusion == "success" and (.name | test("^Check contribution metadata \\([0-9a-f]{40}\\)$")))
-      | [(.name[-41:-1]), ($check | split("/") | last)] | @tsv' 2>/dev/null)" || continue
+      | [(.name[-41:-1]), ($check | split("/") | last)] | @tsv' 2>/dev/null)" || { workflow_unverified=true; continue; }
     IFS='	' read -r workflow_sha check_run <<EOF
 $job
 EOF
     [ -n "$workflow_sha" ] || continue
     case "$check_run" in ''|*[!0-9]*) continue ;; esac
-    [ "$(gh api "repos/$repo/contents/$workflow_path?ref=$workflow_sha" --jq '.sha' 2>/dev/null || true)" = "$workflow_hash" ] || continue
+    run_hash="$(workflow_value "contents/$workflow_path?ref=$workflow_sha" .sha)"
+    [ "$run_hash" != unknown ] || workflow_unverified=true
+    [ "$run_hash" = "$workflow_hash" ] || continue
     app_info="$(gh api "repos/$repo/check-runs/$check_run" --jq '
       select(.name == "ysm-contribution-policy" and .conclusion == "success" and .app.slug == "github-actions")
-      | [.app.id, .app.node_id] | @tsv' 2>/dev/null)" || continue
+      | [.app.id, .app.node_id] | @tsv' 2>/dev/null)" || { workflow_unverified=true; continue; }
     IFS='	' read -r app app_node <<EOF
 $app_info
 EOF
@@ -269,13 +364,58 @@ EOF
     }' >/dev/null
 }
 
+audit_branch() {
+  [ "$audit" = 1 ] || return 0
+  target="$repo ($b)"
+  if ! rules="$(gh api --paginate "repos/$repo/rules/branches/$branch_ref?per_page=100" --jq '.[] | .type')"; then
+    finding error '브랜치에 적용되는 Rulesets를 다시 조회합니다.' "$target"
+    return 0
+  fi
+  if [ -n "$rules" ]; then
+    echo "INFO $b 적용 중인 Rulesets 규칙: $(printf '%s\n' "$rules" | paste -s -d ',' -)"
+    finding decide '활성 Rulesets와 기존 브랜치 보호를 함께 검토해 실제로 강제되는 규칙을 확인합니다.' "$target"
+    return 0
+  fi
+  if [ "$need_pr" = true ] && [ "$approval_conflict" = true ]; then
+    finding decide '실제로 승인할 수 있는 담당자를 두거나, 현재 운영 인원에 맞게 PR 승인 조건을 조정합니다.' "$target"
+  fi
+  protection_fields="$(printf '%s\n' "$cur" | cut -f1-4)"
+  if [ "$protection_fields" != "true	false	false	$need_pr" ]; then
+    if [ "$approval_conflict" = true ] || [ "$cur" = none ] ||
+      [ "$(printf '%s\n' "$cur" | cut -f4)" != "$need_pr" ]; then
+      finding decide '직접 푸시·PR 운영 방식과 승인 조건을 먼저 확인한 뒤 브랜치 보호를 맞춥니다.' "$target"
+    else
+      finding act '관리자 포함, 강제 푸시 금지, 삭제 금지 기준에 맞게 브랜치 보호를 조정합니다.' "$target"
+    fi
+  fi
+  if [ "$need_pr" = true ]; then
+    if [ "$check_app" != 0 ]; then
+      if [ "$cur" = none ] || [ "$(printf '%s\n' "$cur" | cut -f4)" != true ]; then
+        finding decide 'PR을 필수로 하는 브랜치 보호를 먼저 확인한 뒤 기여 검사를 필수 검사로 연결합니다.' "$target"
+      elif [ "$(printf '%s\n' "$cur" | cut -f5)" != true ]; then
+        finding act '성공한 기록이 있는 ysm-contribution-policy를 필수 검사로 연결하고 기존 필수 검사를 유지합니다.' "$target"
+      fi
+    elif [ "$(printf '%s\n' "$cur" | cut -f8)" != true ]; then
+      if [ "$workflow_unverified" = true ]; then
+        finding error '기여 검사 워크플로 상태와 최근 성공 실행을 다시 조회합니다.' "$target"
+      elif [ "$cur" = none ] || [ "$(printf '%s\n' "$cur" | cut -f4)" != true ]; then
+        finding decide 'PR을 필수로 운영하기로 결정하면 기여 검사 워크플로를 점검하고 필수 검사로 연결합니다.' "$target"
+      else
+        finding act "$workflow_action" "$target"
+      fi
+    fi
+  fi
+}
+
 branches="$defb"
-[ "$defb" = main ] || ! gh api "repos/$repo/branches/main" >/dev/null 2>&1 || branches="$branches main"
+[ "$defb" = main ] || ! branch_exists main || branches="$branches main"
 [ "$has_develop" != true ] || [ "$defb" = develop ] || branches="$branches develop"
 protection_error=0
 for b in $branches; do
   need_pr=true
+  approval_conflict=false
   check_app="$policy_app"
+  [ "$b" != main ] || [ "$direct_main" != unknown ] || continue
   if [ "$b" = main ] && [ "$direct_main" = true ]; then
     if [ -z "$writers" ]; then
       echo "INFO main 보호: 쓰기 권한자 수를 확인할 때까지 변경을 건너뛴다"
@@ -332,15 +472,19 @@ EOF
       if { [ "$approvals" -gt 0 ] && [ "$approvals" -ge "$human_writers" ]; } ||
         { [ "$human_writers" -eq 1 ] && [ "$independent" = true ]; }; then
         echo "DIFFERS $b PR 승인: 쓰기 권한자가 작성한 PR은 독립 승인을 충족할 수 없다. 승인 설정을 검토한다"
+        approval_conflict=true
         protection_error=1
       fi
     fi
-    cur="$(printf '%s\n' "$cur" | cut -f1-5)"
   else
     case "$snapshot" in
       *"Upgrade to GitHub Pro"*)
         echo "INFO $b 보호: 무료 플랜의 비공개 저장소는 브랜치 보호와 필수 검사 연결을 지원하지 않는다. 설치된 워크플로는 실행할 수 있다"
-        [ "${writers:-0}" -gt 1 ] && echo "INFO $b: 쓰기 권한자 ${writers}명의 병합과 직접 변경을 GitHub가 막지 못한다"
+        finding limit '현재 플랜에서는 비공개 저장소 브랜치 보호와 필수 검사 연결을 지원하지 않습니다.'
+        if [ "${writers:-0}" -gt 1 ]; then
+          echo "INFO $b: 쓰기 권한자 ${writers}명의 병합과 직접 변경을 GitHub가 막지 못한다"
+          finding decide '쓰기 권한자가 여러 명입니다. 브랜치 보호를 강제할 운영 방식이 필요한지 결정합니다.' "$repo ($b)"
+        fi
         protection_error=1
         continue ;;
       *"Branch not protected"*)
@@ -360,9 +504,15 @@ EOF
         [ "$check_app" = 0 ] || required="{\"strict\":false,\"checks\":[{\"context\":\"ysm-contribution-policy\",\"app_id\":$check_app}]}"
         payload="{\"required_status_checks\":$required,\"enforce_admins\":true,\"required_pull_request_reviews\":$pr,\"restrictions\":null,\"allow_force_pushes\":false,\"allow_deletions\":false}"
         ;;
-      *) echo "INFO $b 보호: 조회 실패"; protection_error=1; continue ;;
+      *)
+        echo "INFO $b 보호: 조회 실패"
+        finding error '브랜치 보호 설정을 다시 조회합니다.' "$repo ($b)"
+        protection_error=1
+        continue ;;
     esac
   fi
+  audit_branch
+  cur="$(printf '%s\n' "$cur" | cut -f1-5)"
   want="true	false	false	$need_pr	true"
   if [ "$cur" = "$want" ]; then
     echo "SAME $b 보호"
@@ -388,4 +538,5 @@ EOF
     fi
   fi
 done
+[ "$audit" = 0 ] || exit 0
 exit "$protection_error"
