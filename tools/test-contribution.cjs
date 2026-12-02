@@ -29,12 +29,7 @@ function check(overrides = {}, commits = [commit('fix: clean change')], options 
     const url = new URL(address);
     const page = url.searchParams.get('page');
     const data = commits.slice((page - 1) * 100, page * 100);
-    if (url.pathname.includes('/contents/')) {
-      assert.equal(url.searchParams.get('ref'), baseSha);
-      assert.ok(url.pathname.endsWith('/AGENTS.md'));
-      if (options.guidelines === undefined) return { ok: false, status: 404 };
-      return { ok: true, json: async () => ({ encoding: 'base64', content: Buffer.from(options.guidelines).toString('base64') }) };
-    }
+    assert.equal(url.pathname.includes('/contents/'), false);
     if (url.pathname.includes('/compare/')) {
       assert.ok(options.queue || pr.commits > 250);
       assert.ok(url.pathname.endsWith(`${baseSha}...${headSha}`));
@@ -86,18 +81,13 @@ test('requires conventional titles on main and develop and accepts web-editor fo
   }
 });
 
-test('reads the title language from the target commit and exempts verified Dependabot from language only', async () => {
-  const korean = { guidelines: '<!-- ysm:commit-lang=ko -->' };
-  const english = { guidelines: '<!-- ysm:commit-lang=en -->' };
-  const commits = [commit('fix: clean')];
+test('allows titles in any language and still checks automated contributions', async () => {
   const bot = { head: head('dependabot/npm/example'), user: { login: 'dependabot[bot]', type: 'Bot' } };
-  await check({ title: 'docs: 표준 갱신' }, commits, korean);
-  await assert.rejects(check({}, commits, korean), /한국어/);
-  await assert.rejects(check({ title: 'docs: 표준 갱신' }, commits, english), /영어/);
-  await check({ title: 'chore(release): v1.2.3' }, commits, korean);
-  await check(bot, commits, korean);
-  await assert.rejects(check({ ...bot, title: 'Update dependency' }, commits, korean), /PR 제목을/);
-  await assert.rejects(check(bot, [commit('build: Assisted-by: ChatGPT')], korean), /커밋 f{12}의 메시지/);
+  await check({ title: 'docs: Update café setup' });
+  await check({ title: 'docs: 표준 갱신' });
+  await check(bot);
+  await assert.rejects(check({ ...bot, title: 'Update dependency' }), /PR 제목을/);
+  await assert.rejects(check(bot, [commit('build: Assisted-by: ChatGPT')]), /커밋 f{12}의 메시지/);
 });
 
 test('does not pass a check for a superseded PR head', async () => {

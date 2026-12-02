@@ -1,7 +1,10 @@
 #!/bin/sh
 # 베이스라인을 대상 프로젝트에 적용한다.
-# 사용: apply.sh [--dry-run] [--keep-hooks|--replace-hooks] [--noreply-email] <대상 폴더>
-#       apply.sh --check <대상 폴더>   적용 상태(CURRENT|STALE|UNKNOWN, 잘못된 마커는 INVALID)
+# 사용: apply.sh [--dry-run] [--with-contribution] [--keep-hooks|--replace-hooks] [--noreply-email] <대상 폴더>
+#       apply.sh --check [--with-contribution] <대상 폴더>
+#       apply.sh --refresh [--dry-run] <대상 폴더>
+#   --with-contribution: 기여 검사 워크플로를 설치 대상으로 포함한다. 설치된 워크플로는 항상 점검한다.
+#   --refresh: 이미 적용한 저장소에서 출처가 확인된 관리 파일만 갱신한다.
 #   --keep-hooks: 기존 훅 파일과 설정은 유지하고 다른 베이스라인 항목만 적용한다.
 #   --replace-hooks: 기존 훅을 검토하고 필요한 검사를 이관한 뒤 훅 경로를 전환한다.
 #   --noreply-email: gh 로그인 계정의 GitHub noreply 주소를 이 프로젝트의 커밋 이메일로 설정하고
@@ -17,16 +20,23 @@ set -eu
 dry=0
 noreply=0
 check=0
+refresh=0
+with_contribution=0
 hook_mode=auto
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --dry-run) dry=1 ;; --keep-hooks) hook_mode=keep ;; --replace-hooks) hook_mode=replace ;;
-    --noreply-email) noreply=1 ;; --check) check=1 ;; *) break ;;
+    --noreply-email) noreply=1 ;; --check) check=1 ;; --refresh) refresh=1 ;;
+    --with-contribution) with_contribution=1 ;; *) break ;;
   esac
   shift
 done
 target="${1:-}"
-[ -n "$target" ] || { echo "usage: apply.sh [--dry-run] [--keep-hooks|--replace-hooks] [--noreply-email] [--check] <target-dir>" >&2; exit 2; }
+[ "$#" = 1 ] || { echo "usage: apply.sh [--dry-run|--check] [--with-contribution] [--keep-hooks|--replace-hooks] [--noreply-email] <target-dir>" >&2; exit 2; }
+[ "$refresh" = 0 ] || {
+  [ "$check$noreply$with_contribution$hook_mode" = 000auto ] ||
+    { echo "--refresh는 --dry-run과 함께 사용할 수 있다" >&2; exit 2; }
+}
 [ -d "$target" ] || { echo "폴더가 아니다: $target" >&2; exit 2; }
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -39,6 +49,23 @@ body="$here/agents-block.md"
 start="<!-- ysm-baseline:start rev=$rev -->"
 end="<!-- ysm-baseline:end -->"
 markers="$(marker_bounds "$agents" ysm-baseline)" || exit 2
+workflow='.github/workflows/ysm-contribution.yml'
+managed_files="$(list managed)"
+if [ "$with_contribution" = 0 ] && [ ! -e "$target/$workflow" ] && [ ! -L "$target/$workflow" ]; then
+  if { [ "$check" = 0 ] && [ "$refresh" = 0 ]; } ||
+    { ! git -C "$target" cat-file -e "HEAD:$workflow" 2>/dev/null &&
+      ! git -C "$target" ls-files --error-unmatch -- "$workflow" >/dev/null 2>&1; }; then
+    managed_files="$(printf '%s\n' "$managed_files" | grep -vxF "$workflow")"
+  fi
+fi
+
+same() { [ "$refresh" = 1 ] || echo "SAME $1"; }
+hook_executable() {
+  case "$(git -C "$target" ls-files -s -- "$1" 2>/dev/null)" in
+    100644*) return 1 ;;
+    *) [ -x "$target/$1" ] ;;
+  esac
+}
 
 if [ "$check" = 1 ]; then
   [ -n "$markers" ] || { echo "UNKNOWN 적용된 베이스라인 구역이 없다"; exit 1; }
@@ -48,25 +75,24 @@ if [ "$check" = 1 ]; then
   if [ "$(git -C "$target" config --get core.hooksPath 2>/dev/null || true)" != .githooks ]; then
     stale="${stale:+$stale, }core.hooksPath"
   fi
-  for rel in $(list managed); do
+  for rel in $managed_files; do
     cmp -s "$here/managed/$rel" "$target/$rel" || stale="${stale:+$stale, }$rel"
     case "$rel" in .githooks/*)
-      case "$(git -C "$target" ls-files -s -- "$rel" 2>/dev/null)" in
-        100644*) stale="${stale:+$stale, }$rel 실행 권한" ;;
-        *) [ -x "$target/$rel" ] || stale="${stale:+$stale, }$rel 실행 권한" ;;
-      esac ;;
+      hook_executable "$rel" || stale="${stale:+$stale, }$rel 실행 권한" ;;
     esac
   done
   [ -z "$stale" ] && { echo "CURRENT"; exit 0; }
   echo "STALE $stale. 갱신하려면 apply.sh를 실행한다"; exit 1
 fi
 
-if [ ! -e "$target/.git" ]; then
-  echo "INFO git init (main)"
-  [ "$dry" = 1 ] || git -C "$target" init -q -b main
-fi
-
-copy() { [ "$dry" = 1 ] || { mkdir -p "$(dirname "$2")"; cp -p "$1" "$2"; }; }
+copy() {
+  [ "$dry" = 0 ] || return 0
+  if [ "$refresh" = 1 ]; then
+    cp "$1" "$2" && cmp -s "$1" "$2"
+  else
+    mkdir -p "$(dirname "$2")" && cp -p "$1" "$2"
+  fi
+}
 # 커밋된 상태 그대로인 파일만 교체해도 git으로 되돌릴 수 있다.
 clean() {
   git -C "$target" ls-files --error-unmatch -- "$1" >/dev/null 2>&1 &&
@@ -83,6 +109,42 @@ replaceable() {
   known_managed "$1"
 }
 
+if [ "$refresh" = 1 ]; then
+  if [ ! -e "$target/.git" ] || [ -z "$markers" ]; then
+    echo "UNKNOWN 첫 적용이 필요하다"
+    exit 1
+  fi
+  review=""
+  needs_refresh=0
+  expected="$(render_marker_block "$agents" "$markers" "$start" "$end" "$body")"
+  if [ -L "$agents" ]; then
+    review="AGENTS.md 링크"
+  elif [ "$expected" != "$(cat "$agents")" ]; then
+    first=${markers% *}
+    last=${markers#* }
+    previous="$(sed -n "${first}s/^<!-- ysm-baseline:start rev=\([0-9][0-9]*\) -->$/\1/p" "$agents")"
+    actual="$(sed -n "${first},${last}p" "$agents" | sed '1d;$d' | cksum | cut -d' ' -f1)"
+    if [ "$previous" = "$actual" ] && grep -qxF "AGENTS.md rev=$actual" "$here/managed-history.txt" && clean AGENTS.md; then
+      needs_refresh=1
+    else
+      review="AGENTS.md 관리 구역"
+    fi
+  fi
+  for rel in $managed_files; do
+    if [ -L "$target/$rel" ]; then
+      review="${review:+$review, }$rel"
+    elif ! cmp -s "$here/managed/$rel" "$target/$rel"; then
+      if replaceable "$rel"; then needs_refresh=1
+      else review="${review:+$review, }$rel"; fi
+    fi
+  done
+  if [ -n "$review" ]; then echo "REVIEW $review"; exit 1; fi
+  if [ "$needs_refresh" = 0 ]; then echo "CURRENT"; exit 0; fi
+elif [ ! -e "$target/.git" ]; then
+  echo "INFO git init (main)"
+  [ "$dry" = 1 ] || git -C "$target" init -q -b main
+fi
+
 # 기존 훅의 실행 경로를 바꾸기 전에 이관 여부를 확인한다.
 defer_hooks=0
 [ "$hook_mode" != keep ] || defer_hooks=1
@@ -91,7 +153,7 @@ off() {
   [ "$hook_mode" = replace ] || defer_hooks=1
 }
 old=""
-if [ -e "$target/.git" ]; then
+if [ "$refresh" = 0 ] && [ -e "$target/.git" ]; then
   old="$(git -C "$target" config core.hooksPath || true)"
   case "$old" in
     .githooks) ;;
@@ -103,7 +165,7 @@ if [ -e "$target/.git" ]; then
     *) off "$old (core.hooksPath)" ;;
   esac
 fi
-if [ "$old" != .githooks ]; then
+if [ "$refresh" = 0 ] && [ "$old" != .githooks ]; then
   for src in "$here"/managed/.githooks/*; do
     rel=".githooks/${src##*/}"
     dst="$target/$rel"
@@ -115,12 +177,12 @@ if [ "$old" != .githooks ]; then
 fi
 
 # 1) 관리 파일
-for rel in $(list managed); do
+for rel in $managed_files; do
   case "$rel" in .githooks/*) [ "$defer_hooks" = 0 ] || continue ;; esac
   src="$here/managed/$rel"; dst="$target/$rel"
   if [ -L "$dst" ]; then echo "DIFFERS $rel (기존 링크를 보존한다)"
   elif [ ! -e "$dst" ]; then echo "CREATED $rel"; copy "$src" "$dst"
-  elif cmp -s "$src" "$dst"; then echo "SAME $rel"
+  elif cmp -s "$src" "$dst"; then same "$rel"
   elif replaceable "$rel"; then
     echo "UPDATED $rel"
     copy "$src" "$dst"
@@ -129,6 +191,7 @@ for rel in $(list managed); do
 done
 
 # 2) 시드 파일
+if [ "$refresh" = 0 ]; then
 for rel in $(list seed); do
   src="$here/seed/$rel"; dst="$target/$rel"
   if [ ! -e "$dst" ]; then echo "CREATED $rel"; copy "$src" "$dst"
@@ -164,6 +227,7 @@ for rel in $(list seed); do
   else echo "DIFFERS $rel"
   fi
 done
+fi
 
 # 3) AGENTS.md: 베이스라인 구역(마커 사이)만 만들거나 교체한다. 프로젝트 고유 내용은 건드리지 않는다.
 if [ ! -e "$agents" ]; then
@@ -179,10 +243,10 @@ elif [ -n "$markers" ]; then
   trap 'rm -f "$tmp"' EXIT
   render_marker_block "$agents" "$markers" "$start" "$end" "$body" > "$tmp"
   if cmp -s "$tmp" "$agents"; then
-    echo "SAME AGENTS.md (baseline block)"
+    same "AGENTS.md (baseline block)"
   else
     echo "UPDATED AGENTS.md (baseline block)"
-    [ "$dry" = 1 ] || cat "$tmp" > "$agents"
+    [ "$dry" = 1 ] || { cat "$tmp" > "$agents" && cmp -s "$tmp" "$agents"; }
   fi
   rm -f "$tmp"
   trap - EXIT
@@ -194,6 +258,7 @@ else
 fi
 
 # 4) 훅 활성화
+[ "$refresh" = 0 ] || exit 0
 if [ "$defer_hooks" = 1 ]; then
   echo "INFO 훅 이관 보류: 기존 훅 파일과 실행 경로를 유지한다"
   [ "$noreply" = 0 ] || echo "INFO noreply-email SKIPPED: 훅 이관 뒤 적용한다"
@@ -203,7 +268,7 @@ fi
 # git에 실행 권한(100755) 없이 기록된 훅은 macOS에서 실행되지 않는다. core.filemode=false(Windows)에서는
 # chmod가 git에 남지 않으므로 인덱스에 직접 기록한다. 이미 추적 중인 파일은 권한만 바꾸고 내용은 스테이지하지 않는다.
 filemode="$(git -C "$target" config --bool core.filemode 2>/dev/null || true)"
-for rel in $(list managed); do
+for rel in $managed_files; do
   case "$rel" in .githooks/*) ;; *) continue ;; esac
   dst="$target/$rel"
   [ -f "$dst" ] && [ ! -L "$dst" ] || continue

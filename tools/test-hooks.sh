@@ -33,7 +33,7 @@ expect 0 "첫 커밋은 main에 허용" c 1 "chore: init"
 git switch -q -c feat/x
 expect 1 "type 없는 제목 차단" c 2 "add file"
 expect 1 "마침표로 끝나는 제목 차단" c 3 "feat: add file."
-expect 1 "commit-lang=en에서 한국어 제목 차단" c 4 "feat: 파일 추가"
+expect 0 "기존 언어 선언이 있어도 제목 언어로 차단하지 않음" c 4 "feat: 파일 추가"
 expect 1 "형식 안에 들어간 AI 생성 표식 차단" c 5a "docs: Generated with Claude"
 expect 0 "형식에 맞는 제목 허용" c 5 "feat: add file"
 echo 6 >> f.txt; git add -A

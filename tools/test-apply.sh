@@ -30,7 +30,7 @@ protect() { env PATH="$tmp/bin:$PATH" sh "$root/baseline/repo-settings.sh" --app
 
 project="$tmp/project"
 mkdir "$project"
-baseline "$project" >/dev/null
+baseline --with-contribution "$project" >/dev/null
 git -C "$project" add .
 git -C "$project" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm "chore: initialize fixture"
 git clone -q "$project" "$tmp/clone"
@@ -54,6 +54,17 @@ touch "$project/.git/config.lock"
 expect 0 "같은 hooksPath는 다시 쓰지 않음" baseline "$project"
 rm "$project/.git/config.lock"
 
+mkdir "$tmp/local only"
+expect 0 "기여 워크플로 없이 로컬 베이스라인 적용" baseline "$tmp/local only"
+expect 1 "기본 적용에서 기여 워크플로를 만들지 않음" test -e "$tmp/local only/.github/workflows/ysm-contribution.yml"
+expect 0 "로컬 범위는 기여 워크플로 없이 CURRENT" baseline --check "$tmp/local only"
+expect 1 "협업 범위 점검은 빠진 기여 워크플로를 감지" baseline --check --with-contribution "$tmp/local only"
+git -C "$project" rm -q .github/workflows/ysm-contribution.yml
+expect 1 "삭제 대기 중인 기존 기여 워크플로 감지" baseline --check "$project"
+expect 1 "일괄 갱신에서 기존 기여 워크플로 삭제 보존" baseline --refresh "$project"
+expect 1 "삭제 대기 중인 워크플로를 다시 만들지 않음" test -e "$project/.github/workflows/ysm-contribution.yml"
+git -C "$project" restore --source=HEAD --staged --worktree .github/workflows/ysm-contribution.yml
+
 printf '%s\n' '#!/bin/sh' '# Project-specific check' > "$project/.githooks/pre-commit"
 printf '%s\n' '# Project PR template' > "$project/.github/pull_request_template.md"
 printf '%s\n' '# Project workflow' > "$project/.github/workflows/ysm-contribution.yml"
@@ -66,6 +77,9 @@ expect 0 "커밋된 전용 워크플로 보존" grep -Fx '# Project workflow' "$
 expect 1 "보존한 전용 파일은 CURRENT가 아님" baseline --check "$project"
 expect 0 "검토한 전용 훅의 명시적 전환" baseline --replace-hooks "$project"
 expect 0 "전환한 훅이 표준과 동일함" cmp "$root/baseline/managed/.githooks/pre-commit" "$project/.githooks/pre-commit"
+expect 1 "일괄 갱신에서 전용 파일이 있는 저장소는 검토로 분류" baseline --refresh "$project"
+expect 0 "일괄 갱신에서도 전용 PR 양식 보존" grep -Fx '# Project PR template' "$project/.github/pull_request_template.md"
+expect 0 "일괄 갱신은 Git 설정이 다른 클론의 관리 파일만 확인" baseline --refresh --dry-run "$tmp/clone"
 
 mkdir "$tmp/broken"
 printf '%s\n' '<!-- ysm-baseline:start rev=1 -->' '프로젝트 고유 지침' > "$tmp/broken/AGENTS.md"

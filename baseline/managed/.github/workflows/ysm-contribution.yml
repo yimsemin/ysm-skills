@@ -29,12 +29,11 @@ jobs:
 
           const { pull_request: event, merge_group: group } = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
           const repo = `${process.env.GITHUB_API_URL}/repos/${process.env.GITHUB_REPOSITORY}`;
-          async function get(url, optional = false) {
+          async function get(url) {
             const res = await fetch(url, { signal: AbortSignal.timeout(15_000), headers: {
               Accept: 'application/vnd.github+json',
               Authorization: `Bearer ${process.env.GH_TOKEN}`,
             } });
-            if (optional && res.status === 404) return null;
             if (!res.ok) throw new Error(`기여 검사에 필요한 GitHub 정보를 읽지 못했습니다. HTTP ${res.status}`);
             return res.json();
           }
@@ -54,23 +53,10 @@ jobs:
             return marker.test(title) || marker.test(title.replace(titlePrefix, ''));
           }
 
-          async function checkTitle(pr) {
-            if (hasTitleMarker(pr.title)) throw new Error('PR 제목에서 AI 표식을 제거하세요.');
-            if (!titlePrefix.test(pr.title) || !/^\S/.test(pr.title.replace(titlePrefix, ''))) {
+          function checkTitle(title) {
+            if (hasTitleMarker(title)) throw new Error('PR 제목에서 AI 표식을 제거하세요.');
+            if (!titlePrefix.test(title) || !/^\S/.test(title.replace(titlePrefix, ''))) {
               throw new Error('PR 제목을 <type>(<선택 scope>): <요약> 형식으로 입력하세요. 예: docs: Update project rules');
-            }
-            if (pr.user.login === 'dependabot[bot]' && pr.user.type === 'Bot') return;
-            if (/^chore\(release\): v[0-9]/.test(pr.title)) return;
-
-            const file = await get(`${repo}/contents/AGENTS.md?ref=${pr.base.sha}`, true);
-            if (!file) return;
-            if (file.encoding !== 'base64') throw new Error('대상 브랜치의 AGENTS.md를 읽을 수 없습니다.');
-            const guidelines = Buffer.from(file.content, 'base64').toString('utf8');
-            const lang = guidelines.match(/^<!-- ysm:commit-lang=([a-z]+) -->/m)?.[1];
-            const nonAscii = /[^ -~]/.test(pr.title);
-            if ((lang === 'ko' && !nonAscii) || (lang === 'en' && nonAscii)) {
-              const language = lang === 'ko' ? '한국어' : '영어';
-              throw new Error(`대상 브랜치의 ysm:commit-lang=${lang} 선언에 따라 PR 제목을 ${language}로 입력하세요.`);
             }
           }
 
@@ -111,7 +97,7 @@ jobs:
               throw new Error('PR이 변경되었습니다. 최신 검사 결과를 확인하세요.');
             }
             if (marker.test(pr.body ?? '')) throw new Error('PR 본문에서 AI 표식과 트레일러를 제거하세요.');
-            await checkTitle(pr);
+            checkTitle(pr.title);
             await checkCommits(pr.head.sha, pr.base.sha, pr.commits, api);
           }
           JS

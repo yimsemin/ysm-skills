@@ -1,4 +1,4 @@
-# Repository-relative path and Git blob ID of each released managed file.
+# Released managed files use Git blob IDs. AGENTS.md blocks use the body checksum.
 .githooks/commit-msg f154cdc9593d4369247f5af99fd7c72a2ea3efc5
 .githooks/commit-msg d011823c9c2e88614bdb46ce20da13086112b5e8
 .githooks/commit-msg 5278902bfa0e2f87b4dcfac0db5dd4290c1da4c9
@@ -13,3 +13,39 @@
 .github/pull_request_template.md a79e5bb08dc17f86baf36192e5bec1090b9f3669
 .github/workflows/ysm-contribution.yml 557c14b430e9d3b921052a7dc478c447d8d63bbe
 .github/workflows/ysm-contribution.yml 19aa6006ba2218f8cac94f3f7750f7804a296fd6
+.githooks/commit-msg 87add980fe7c80d1305c1e3e6aed5bd229f49ba5
+.github/workflows/ysm-contribution.yml c6d16f1610a190afed73bf50f187775455b5ce62
+AGENTS.md rev=255103743
+AGENTS.md rev=4168483641
+AGENTS.md rev=3530293322
+AGENTS.md rev=2152269086
+AGENTS.md rev=1442689868
+AGENTS.md rev=2937911389
+AGENTS.md rev=2059887442
+AGENTS.md rev=681265991
+AGENTS.md rev=1597798014
+AGENTS.md rev=2101054355
+AGENTS.md rev=3868419715
+AGENTS.md rev=2043059286
+AGENTS.md rev=883621530
+AGENTS.md rev=232116117
+AGENTS.md rev=1847168959
+AGENTS.md rev=1730629692
+AGENTS.md rev=1092193227
+AGENTS.md rev=209121208
+AGENTS.md rev=714960934
+AGENTS.md rev=3077343628
+AGENTS.md rev=2087772991
+AGENTS.md rev=3038034567
+AGENTS.md rev=4125181192
+AGENTS.md rev=956448547
+AGENTS.md rev=3524016933
+AGENTS.md rev=2677998590
+AGENTS.md rev=3823507511
+AGENTS.md rev=3213471268
+AGENTS.md rev=1371798780
+AGENTS.md rev=187937887
+AGENTS.md rev=3030680151
+AGENTS.md rev=436298796
+AGENTS.md rev=306361268
+AGENTS.md rev=1443433246

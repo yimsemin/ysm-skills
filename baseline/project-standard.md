@@ -4,14 +4,14 @@
 
 | 구분 | 적용 기준 |
 | --- | --- |
-| 공통 관리 | `AGENTS.md`의 [관리 구역](agents-block.md), [.githooks](managed/.githooks), [PR 템플릿](managed/.github/pull_request_template.md), [기여 검사](managed/.github/workflows/ysm-contribution.yml)는 원본에 맞춘다. 훅은 클론마다 활성화한다. |
-| 적용 대상에 필수 | 매니페스트나 워크플로가 있는 활성 GitHub 저장소는 [Dependabot 설정](dependabot.yml)을 적용한다. 보관했거나 마지막 커밋이 1년을 넘긴 저장소는 제외한다. GitHub 저장소의 병합·보호·보안 설정은 [`repo-settings.sh`](repo-settings.sh)로 확인한다. |
+| 공통 관리 | `AGENTS.md`의 [관리 구역](agents-block.md), [.githooks](managed/.githooks), [PR 템플릿](managed/.github/pull_request_template.md)는 원본에 맞춘다. 훅은 클론마다 활성화한다. |
+| 적용 대상에 필수 | 외부 PR을 받거나 PR을 필수로 쓰는 저장소는 [기여 검사](managed/.github/workflows/ysm-contribution.yml)를 적용한다. 의존성이나 외부 Actions를 실제로 쓰는 활성 GitHub 저장소는 [Dependabot 설정](dependabot.yml)을 적용한다. 보관했거나 마지막 커밋이 1년을 넘긴 저장소는 제외한다. |
 | 처음 적용하거나 프로젝트에 맞춤 | [초기 파일](seed)은 없을 때 만들고, 기존 파일의 차이를 확인한다. `.gitignore`에는 빠진 공통 규칙을 보탠다. Dependabot의 패키지 생태계·경로·대상 브랜치는 프로젝트에 맞추고, 허용된 업데이트 제외의 이유를 설정에 기록한다. |
 | 프로젝트에서 선택 | [`develop`, 버전과 변경 이력, UI, 사용자 문구, 로컬 서버](conditional-rules.md)는 해당할 때만 적용한다. |
 
 ## Git 예외와 프로젝트별 설정
 
-- 쓰기 권한자가 한 명일 때만 `<!-- ysm:direct-main -->`과 이유를 프로젝트 구역에 둔다. 이 선언은 `main` 직접 커밋·푸시를 허용한다. 커밋·PR 제목 언어는 `<!-- ysm:commit-lang=ko -->` 또는 `<!-- ysm:commit-lang=en -->`으로 정할 수 있다. 커밋 훅은 제목 유형과 길이도 검사한다.
+- 쓰기 권한자가 한 명일 때만 `<!-- ysm:direct-main -->`과 이유를 프로젝트 구역에 둔다. 이 선언은 `main` 직접 커밋·푸시를 허용한다. 커밋·PR 제목 언어는 프로젝트별 작성 권장 사항으로 둔다. 커밋 훅은 제목 유형과 길이를 검사한다.
 - 푸시한 작업 브랜치의 이력을 바꾸기로 했다면 `--force-with-lease`를 사용한다. 보호 브랜치·태그를 강제로 변경할 때는 팀이 정한 승인과 `YSM_ALLOW_FORCE=1`이 필요하다. 프로젝트의 전용 푸시 검사는 `.githooks/pre-push.local`에 두며 `noreply` 이메일 검사는 클론별로 선택한다.
 - `develop` 없이 PR을 병합할 때는 squash를 사용한다. `develop`을 쓰는 경우 [조건부 규칙](conditional-rules.md#develop-브랜치가-있는-프로젝트)을 따른다. GitHub Actions에서는 `pull_request_target`을 쓰지 않는다.
 - 저장소 내부 작업 브랜치에는 `feat/`, `fix/`, `docs/`, `chore/`, `ci/`와 kebab-case를 권장한다. 포크 브랜치 이름은 기여 검사에 영향을 주지 않는다. 병합된 작업 브랜치의 자동 삭제 여부는 프로젝트에서 정하고 장기 브랜치는 보호한다.
@@ -19,7 +19,8 @@
 ## 기여 검사 적용
 
 - 로컬 훅은 커밋 메시지의 AI 작성 표식·트레일러·세션 링크를 정리한다. GitHub 기여 검사는 작성자와 봇 모두의 PR 제목·본문과 포함 커밋 전체에서 같은 종류의 표식을 확인한다. 250개 초과 PR과 merge queue는 GitHub 커밋 비교 API를 사용한다.
-- `main`과 `develop`을 포함한 모든 대상 브랜치의 PR 제목은 `<type>(<선택 scope>): <요약>`으로 쓴다. 언어 선언은 PR 대상 커밋의 `AGENTS.md`에서 읽는다. Dependabot과 버전 번호로 된 릴리스 준비 제목에는 언어 검사 예외를 적용한다. squash 병합 시 PR 제목·본문을 사용하고, 병합 화면에서 메시지를 바꾸면 유지관리자가 최종 메시지를 확인한다.
+- `main`과 `develop`을 포함한 모든 대상 브랜치의 PR 제목은 `<type>(<선택 scope>): <요약>`으로 쓴다. squash 병합 시 PR 제목·본문을 사용하고, 병합 화면에서 메시지를 바꾸면 유지관리자가 최종 메시지를 확인한다.
+- 첫 적용 때 `apply.sh --with-contribution`으로 워크플로를 설치한다. 외부 PR을 받지 않는 1인 직행 저장소는 로컬 훅을 기본으로 쓰며, 이미 설치한 워크플로는 계속 관리한다.
 - `repo-settings.sh --only protection`으로 브랜치 보호를 먼저 적용할 수 있다. 워크플로를 기본 브랜치에 반영하고 정상 PR에서 성공한 뒤 `--only contribution`으로 PR 필수 보호 브랜치에 `ysm-contribution-policy` 필수 검사를 연결한다. 프로젝트의 기존 빌드·테스트 검사도 유지한다.
 - `pull_request`는 PR 변경이 포함된 워크플로 정의를 사용한다. PR 필수 브랜치에서는 해당 브랜치의 [`CODEOWNERS`](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)에 기여 검사 워크플로와 `CODEOWNERS` 파일 자체의 소유자를 지정하고 코드 소유자 승인을 요구한다. `main` 직행 저장소에서 외부 PR을 병합할 때는 유지관리자가 해당 파일의 변경 여부를 직접 확인한다.
 - 공개 저장소의 포크 워크플로는 기본적으로 첫 기여자에게 실행 승인을 요구한다. 모든 외부 기여의 실행을 검토해야 하면 `repo-settings.sh --only security --fork-approval all_external_contributors`를 사용한다. 실행 승인과 PR 병합 검토는 별개다.
@@ -40,3 +41,7 @@
 커밋된 이전 표준 사본은 자동 갱신한다. 출처가 확인되지 않는 기존 훅·PR 템플릿·워크플로는 `DIFFERS`로 보고하고 보존한다.
 
 Husky나 `.git/hooks`의 전용 훅이 있으면 기존 실행 경로를 유지하면서 문서와 공통 파일부터 적용할 수 있다. 이미 `.githooks`에 전용 검사를 직접 넣었다면 `apply.sh --keep-hooks`로 같은 방식으로 진행한다. 검사 이관과 검증을 마친 뒤 `--replace-hooks`로 전환한다.
+
+## 적용한 저장소 일괄 갱신
+
+정본을 한 번 받아 커밋을 기준으로 고정한 다음 `sh tools/refresh-projects.sh <폴더>...`로 기존 로컬 저장소의 관리 파일만 미리 본다. `--apply`는 이전 표준으로 확인된 파일과 관리 구역을 갱신한다. `CURRENT`는 끝내고 `REVIEW`에 나온 첫 이관, 전용 파일, 관리 구역 충돌만 검토한다. 훅 활성화, 초기 파일, Dependabot, GitHub 설정은 각각 해당 범위의 적용을 요청받았을 때 점검한다. 설치·실행 경로를 바꾼 경우에 프로젝트 전용 파일 위치를 다시 검증한다.
