@@ -1,6 +1,6 @@
 ---
 name: adopt-project
-description: Apply, inspect or update the ysm project baseline in an empty folder or an existing repository. Use for “ysm-skills 보고 베이스라인 갱신해줘” and similar requests. 새 프로젝트 기본 설정, 기존 프로젝트 공통 규칙 적용·점검, 베이스라인 갱신·이관.
+description: Apply, inspect or update common project settings in an empty folder or an existing repository. Use for “ysm-skills 보고 베이스라인 갱신해줘” and similar requests. 새 프로젝트 기본 설정, 기존 프로젝트 공통 규칙 적용·점검, 베이스라인 갱신·이관.
 ---
 
 # adopt-project
@@ -24,7 +24,7 @@ gh repo clone yimsemin/ysm-skills "$src" -- --depth 1 -q 2>/dev/null \
 - **“ysm-skills 보고 베이스라인 갱신해줘”**는 기존 관리 파일의 로컬 갱신 요청이다. 대상이 따로 지정되지 않았으면 현재 작업 폴더의 Git 루트(`git rev-parse --show-toplevel`)를 대상으로 한다. 여러 로컬 저장소를 지정했으면 한 번의 호출에 모두 넘긴다.
 - `sh "$src/tools/refresh-projects.sh" --update -- <저장소 루트>...`를 실행한다. 갱신 요청은 안전한 기존 관리 파일 교체를 승인한 것으로 본다. 스크립트가 정본 고정, 사전 점검, 적용, 적용 후 검증을 한다. 단순 점검·미리보기 요청에는 `--update`를 빼고, 사용자가 미리 본 계획의 적용을 따로 요청한 경우에만 `--apply --source-commit <미리 본 정본 커밋>`을 쓴다.
 - 정상 대상은 갱신·최신 개수만 보고한다. `REVIEW`, `NONE`, `ERROR`가 있을 때만 해당 저장소와 원인을 추가한다. `REVIEW`에서 충돌이 난 저장소는 보류하고, 다른 대상은 계속 처리한다. `NONE`을 첫 설치로 이어서 실행하거나 일반 `apply.sh`로 충돌을 덮어쓰지 않는다. 정상 대상의 파일을 다시 읽거나 별도 개선 검토를 하지 않는다.
-- 로컬 훅 활성화, 초기 파일, Dependabot, GitHub 설정, 커밋·푸시는 각각 해당 작업을 요청받았을 때 다룬다. GitHub 기본 브랜치의 관리 파일만 조회하려면 `sh "$src/tools/check-projects.sh" <소유자/저장소>...`를 쓴다.
+- 로컬 훅 활성화, 초기 파일, Dependabot, GitHub 설정, 커밋·푸시는 각각 해당 작업을 요청받았을 때 다룬다. GitHub 기본 브랜치의 관리 파일은 [GitHub 저장소 점검](../../baseline/project-standard.md#github-저장소-점검)에 따라 `sh "$src/tools/check-projects.sh" <소유자/저장소>...`로 확인한다.
 
 ## 3. 첫 적용 또는 충돌 처리
 

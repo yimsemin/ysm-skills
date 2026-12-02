@@ -1,6 +1,6 @@
 ---
 name: setup-machine
-description: Check and install the ysm global instructions (Claude ~/.claude/CLAUDE.md, Codex ~/.codex/AGENTS.md) on this computer with user approval. Works from any folder and checks against the latest ysm-skills on GitHub. Use to set up instructions on a new computer or check and update existing global instructions. 새 컴퓨터 전역 지침 설치, 전역 지침 점검·갱신·업데이트.
+description: Check or update global instructions on this computer (Claude ~/.claude/CLAUDE.md, Codex ~/.codex/AGENTS.md). Compare with the latest instructions in ysm-skills on GitHub from any folder and apply with approval. 새 컴퓨터 전역 지침 설치, 전역 지침 점검·갱신·업데이트.
 ---
 
 # setup-machine

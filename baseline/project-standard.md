@@ -21,8 +21,8 @@
 - 로컬 훅은 커밋 메시지의 AI 작성 표식·트레일러·세션 링크를 정리한다. GitHub 기여 검사는 작성자와 봇 모두의 PR 제목·본문과 포함 커밋 전체에서 같은 종류의 표식을 확인한다. 250개 초과 PR과 merge queue는 GitHub 커밋 비교 API를 사용한다.
 - `main`과 `develop`을 포함한 모든 대상 브랜치의 PR 제목은 `<type>(<선택 scope>): <요약>`으로 쓰고, 로컬 커밋 제목과 같이 72자 이내로 작성하며 끝에 마침표를 붙이지 않는다. squash 병합 시 PR 제목·본문을 사용하고, 병합 화면에서 메시지를 바꾸면 유지관리자가 최종 메시지를 확인한다.
 - 릴리스 PR 제목은 `chore(release): v0.1.0`처럼 쓴다. Dependabot 보안 PR은 `target-branch`가 기본 브랜치와 다르면 해당 항목의 제목 접두사를 상속하지 않는다. 제목이 규칙에 맞지 않으면 유지관리자가 검토할 때 `fix(deps): Update example to 1.2.3`처럼 고치고 다시 실행된 검사를 확인한다.
-- 첫 적용 때 `apply.sh --with-contribution`으로 워크플로를 설치한다. 외부 PR을 받지 않는 1인 직행 저장소는 로컬 훅을 기본으로 쓰며, 이미 설치한 워크플로는 계속 관리한다.
-- `repo-settings.sh --only protection`으로 브랜치 보호를 먼저 적용할 수 있다. 워크플로를 기본 브랜치에 반영하고, 같은 정의를 사용한 정상 PR의 검사가 최근 7일 이내에 성공하면 `--only contribution`으로 PR 필수 보호 브랜치에 `ysm-contribution-policy`를 연결한다. 아직 성공 기록이 없으면 최신 워크플로가 포함된 PR에서 새로 실행한다. 프로젝트의 기존 빌드·테스트 검사도 유지한다.
+- 첫 적용 때 `apply.sh --with-contribution`으로 Actions 탭에 표시되는 `Contribution` 워크플로를 설치한다. 외부 PR을 받지 않는 1인 직행 저장소는 로컬 훅을 기본으로 쓰며, 이미 설치한 워크플로는 계속 관리한다.
+- `repo-settings.sh --only protection`으로 브랜치 보호를 먼저 점검한다. 기본 브랜치에 반영된 워크플로와 같은 정의를 사용한 정상 PR에서 최근 7일 이내에 검사가 성공하면, `--only contribution`으로 PR 필수 보호 브랜치에 필수 상태 검사 `ysm-contribution-policy`를 연결한다. 표시 이름도 워크플로 정의에 포함되므로, 연결에 필요한 성공 기록이 없다면 최신 워크플로가 포함된 PR에서 실행한다. 프로젝트의 기존 빌드·테스트 검사도 유지한다.
 - `pull_request`는 PR 변경이 포함된 워크플로 정의를 사용한다. 독립 승인자가 실제로 있는 PR 필수 브랜치에서는 해당 브랜치의 [`CODEOWNERS`](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)에 기여 검사 워크플로와 `CODEOWNERS` 자체를 지정하고 소유자 승인을 요구한다. `CODEOWNERS`에 지정된 사람이 해당 PR을 승인할 수 있는지 확인한다.
 - 1인 저장소도 PR과 기여 검사를 유지할 수 있다. 사람의 필수 승인 수는 0으로 두고 코드 소유자 승인과 마지막 푸시의 독립 승인 요구는 해제한다. 유지관리자는 기여 검사 정의와 `CODEOWNERS`의 변경을 병합 전에 직접 검토한다. `repo-settings.sh --only protection`은 쓰기 권한자 수로 충족할 수 없는 기존 승인 설정을 표시한다. 기존 승인 요건의 완화는 별도 확인 후 적용한다.
 - 공개 저장소의 포크 워크플로는 최소한 모든 첫 기여자에게 실행 승인을 요구한다. 이미 모든 외부 기여자에게 승인을 요구하면 그 정책을 유지한다. 승인 범위를 바꾸려면 `repo-settings.sh --only security --fork-approval`에 `first_time_contributors` 또는 `all_external_contributors`를 명시한다. 실행 승인과 PR 병합 검토는 별개다.
@@ -49,3 +49,8 @@ Husky나 `.git/hooks`의 전용 훅이 있으면 기존 실행 경로를 유지�
 이미 적용한 프로젝트는 “ysm-skills 보고 베이스라인 갱신해줘”라고 요청한다. 깨끗한 정본 체크아웃에서 `sh tools/refresh-projects.sh --update <폴더>...`로 기존 관리 파일의 사전 점검, 갱신, 적용 후 검증을 한 번에 진행한다. 실행 중 같은 정본 커밋을 사용하고, 스테이징하지 않은 `AGENTS.md` 관리 구역 밖 편집은 보존한다. 결과에는 갱신·최신 개수와, 해당하는 경우에만 충돌(`REVIEW`), 첫 적용 필요(`NONE`), 오류(`ERROR`)가 표시된다.
 
 미리보기만 하려면 `--update`를 뺀다. 별도로 검토한 계획을 적용하려면 `--apply --source-commit <미리 본 정본 커밋>`을 붙인다. 기여 검사 최초 설치는 적용 범위를 확인한 뒤 `apply.sh --with-contribution`으로 진행한다. 훅 활성화, 초기 파일, Dependabot, GitHub 설정은 각각 해당 범위의 적용을 요청받았을 때 점검한다.
+
+## GitHub 저장소 점검
+
+- `sh tools/check-projects.sh [소유자/저장소 ...]`는 기본 브랜치의 관리 파일을 점검한다. `CURRENT`는 비교한 파일이 최신이라는 뜻이다. 베이스라인 적용 저장소에 기여 검사 워크플로가 없으면 `기여 검사 미설치`를 함께 표시한다. 브랜치 보호와 로컬 훅 활성화는 각각 아래 명령과 `apply.sh --check`로 확인한다.
+- `sh baseline/repo-settings.sh <소유자/저장소>`는 GitHub 설정을 점검한다. 브랜치 보호는 변경이 필요한 항목과 현재값에서 목표값으로의 변화를 표시한다. `--only protection`이나 `--only contribution`으로 범위를 좁힐 수 있고, 실제 적용에는 `--apply`를 붙인다.

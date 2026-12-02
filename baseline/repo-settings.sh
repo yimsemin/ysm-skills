@@ -129,6 +129,15 @@ fi
 [ "$only" != merge ] && [ "$only" != security ] || exit 0
 
 # 3) 브랜치 보호
+protection_difference() {
+  [ "$3" != "$4" ] || return 0
+  case "$4" in
+    true) change='꺼짐 → 켜짐' ;;
+    false) change='켜짐 → 꺼짐' ;;
+  esac
+  printf 'DIFFERS %s 보호 — %s: %s\n' "$1" "$2" "$change"
+}
+
 # 먼저 워크플로가 실제 PR에서 성공해야 GitHub Actions를 검사 결과의 출처로 지정할 수 있다.
 policy_app=0
 policy_app_node=
@@ -358,7 +367,18 @@ EOF
   if [ "$cur" = "$want" ]; then
     echo "SAME $b 보호"
   else
-    echo "DIFFERS $b 보호: 현재 [$(printf '%s' "$cur" | tr '\t' ' ')] 목표 [관리자 포함, force push 금지, 삭제 금지, PR 필요, 기여 검사 = $(printf '%s' "$want" | tr '\t' ' ')]"
+    if [ "$cur" = none ]; then
+      echo "DIFFERS $b 보호 — 브랜치 보호 추가"
+    else
+      IFS='	' read -r current_admin current_force current_delete current_pr current_check <<EOF
+$cur
+EOF
+      protection_difference "$b" "관리자에게도 규칙 적용" "$current_admin" true
+      protection_difference "$b" "강제 푸시 허용" "$current_force" false
+      protection_difference "$b" "브랜치 삭제 허용" "$current_delete" false
+      protection_difference "$b" "PR 필수" "$current_pr" "$need_pr"
+      protection_difference "$b" "기여 검사 연결" "$current_check" true
+    fi
     if [ "$apply" = 1 ]; then
       [ -n "$payload" ] || { echo "INFO $b 보호: 변경에 필요한 설정을 확인하지 못했다"; protection_error=1; continue; }
       gh api -X PUT "repos/$repo/branches/$branch_ref/protection" --input - >/dev/null <<EOF

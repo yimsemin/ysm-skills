@@ -15,10 +15,10 @@
 
 | 기능 | 내용 | 적용 위치 또는 결과 | 사용 방법 |
 | --- | --- | --- | --- |
-| 프로젝트 공통 설정 적용·점검 | 첫 적용은 범위를 확인한 뒤 기본 설정을 구성한다. 기존 베이스라인 갱신은 관리 파일의 점검·적용·검증을 한 번에 진행하고 충돌을 보고한다. | 대상 프로젝트의 로컬 설정과 별도로 요청한 GitHub 저장소 설정 | [`adopt-project`](../skills/adopt-project/SKILL.md) |
+| 프로젝트 공통 설정 적용·점검 | 공통 설정을 처음 적용하거나 관리 파일을 갱신한다. | 대상 프로젝트의 로컬 설정과 요청한 GitHub 저장소 설정 | [`adopt-project`](../skills/adopt-project/SKILL.md) |
 | [프로젝트 공통 지침](../baseline/project-standard.md) | Git 협업과 보안 등 협업자가 공유할 최소 기준과 프로젝트별 설정 범위를 정한다. `AGENTS.md`가 없으면 [뼈대](../baseline/agents-skeleton.md)에서 만든다. | 프로젝트 `AGENTS.md`의 `ysm-baseline` 구역 | `adopt-project` |
 | [Git 훅](../baseline/managed/.githooks) | 로컬 커밋·푸시에서 AI 표식·트레일러 제거, 제목 형식, 비밀값, 보호 브랜치·태그 규칙을 검사한다. `noreply` 이메일은 설정한 클론에서 검사한다. | 프로젝트 `.githooks/`와 로컬 Git의 `core.hooksPath` | `adopt-project` |
-| [GitHub 기여 검사](../baseline/managed/.github/workflows/ysm-contribution.yml) | PR 제목 형식과 제목·본문·포함 커밋의 AI 표식·트레일러를 확인한다. 작성자에 따른 AI 검사 예외는 없다. | 프로젝트 GitHub Actions와 PR이 필요한 보호 브랜치 | [기여 검사 적용](../baseline/project-standard.md#기여-검사-적용) |
+| [GitHub 기여 검사](../baseline/managed/.github/workflows/ysm-contribution.yml) | PR 제목 형식과 제목·본문·포함 커밋의 AI 표식·트레일러를 확인한다. 작성자와 봇 모두에 적용한다. | GitHub Actions의 `Contribution`과 PR이 필요한 보호 브랜치 | [기여 검사 적용](../baseline/project-standard.md#기여-검사-적용) |
 | [PR 템플릿](../baseline/managed/.github/pull_request_template.md) | PR 작성에 쓰는 공통 양식을 복사해 갱신한다. | 프로젝트 `.github/pull_request_template.md` | `adopt-project` |
 | [초기 설정 파일](../baseline/seed) | `.gitignore`, `.editorconfig`, `.gitattributes`, `.claude/settings.json`, `CLAUDE.md`를 만든다. 기존 파일의 차이를 알리고 `.gitignore`에는 빠진 규칙을 추가한다. | 프로젝트의 각 설정 파일 | `adopt-project` |
 | [Dependabot 설정](../baseline/dependabot.yml) | Dependabot이 지원하는 의존성 또는 외부 GitHub Actions를 실제로 쓰는 활성 저장소에 적용한다. 업데이트 주기와 PR 묶음은 공통 기준을 따르고 패키지 생태계와 경로는 프로젝트에 맞춘다. | 프로젝트 `.github/dependabot.yml` | `adopt-project` |
@@ -51,15 +51,15 @@ UI·사용자 문구·로컬 서버의 프로젝트별 기준은 항목마다 �
 | 성찰 공유 | 해결한 문제의 원인, 해당 여부를 확인하는 방법, 해결 절차를 뽑아 다른 프로젝트에서 재사용할 안내로 정리한다. | 다른 작업에 붙여 넣을 안내문 | [`share-lesson`](../skills/share-lesson/SKILL.md) |
 | 리소그래프풍 일러스트 제작 | 화풍과 캐릭터가 일관된 리소그래프풍 이미지를 만든다. | 웹·문서 등에서 쓸 이미지 | [`riso-illustration`](../skills/riso-illustration/SKILL.md) |
 
-### 5. `ysm-skills` 운영
+### 5. 저장소 운영
 
 | 기능 | 내용 | 적용 위치 또는 결과 | 사용 방법 |
 | --- | --- | --- | --- |
 | [Cloudflare Pages 배포](cloudflare-pages.md) | GitHub 저장소를 연결하고 프로덕션·미리보기 브랜치, 빌드·출력 경로, 도메인을 설정하고 검증한다. | Cloudflare의 Pages 프로젝트 설정 | `ysm-skills` 전용 [`deploy-cloudflare-pages`](../.agents/skills/deploy-cloudflare-pages/SKILL.md) |
-| [여러 저장소 적용 상태 점검](../tools/check-projects.sh) | GitHub 기본 브랜치의 관리 구역, Git 훅, PR 양식, 설치된 기여 검사 파일을 원본과 비교한다. | 저장소별 점검 결과 | `ysm-skills`에서 `sh tools/check-projects.sh` |
-| [기존 로컬 저장소 일괄 갱신](../tools/refresh-projects.sh) | 하나의 정본 커밋으로 관리 파일을 점검하고, 안전하게 교체할 수 있는 사본만 갱신·검증한다. | 갱신·최신 개수와 충돌·미적용·오류가 있는 대상 | [일괄 갱신 절차](../baseline/project-standard.md#적용한-저장소-일괄-갱신) |
+| [여러 저장소 적용 상태 점검](../tools/check-projects.sh) | GitHub 기본 브랜치의 관리 파일을 확인한다. | 저장소별 상태와 기여 검사 미설치 여부 | [GitHub 저장소 점검](../baseline/project-standard.md#github-저장소-점검) |
+| [기존 로컬 저장소 일괄 갱신](../tools/refresh-projects.sh) | 기존 관리 파일을 한 번에 갱신한다. | 갱신·최신 개수와 확인할 대상 | [일괄 갱신 절차](../baseline/project-standard.md#적용한-저장소-일괄-갱신) |
 | [Claude Code 플러그인 배포](../.claude-plugin/marketplace.json) | 재사용 스킬을 마켓플레이스에서 설치하고 업데이트할 수 있도록 배포한다. | `ysm-skills` 마켓플레이스와 설치된 `ysm` 플러그인 | [플러그인 설치 안내](../README.md#claude-code-플러그인-설치-선택) |
-| [저장소 자체 검증](../.github/workflows/validate.yml) | 스킬·셸 형식과 관리 파일의 일치를 확인하고, 훅과 베이스라인 적용 흐름의 회귀를 검사한다. | `ysm-skills`의 로컬 검증과 GitHub Actions | `sh tools/validate.sh` 및 [회귀 테스트](../AGENTS.md#실행과-검증) |
+| [저장소 자체 검증](../.github/workflows/validate.yml) | 스킬·셸 형식과 관리 파일의 일치를 확인하고, 훅과 베이스라인 적용 흐름의 회귀를 검사한다. | 로컬 검증과 GitHub Actions의 `CI` | `sh tools/validate.sh` 및 [회귀 테스트](../AGENTS.md#실행과-검증) |
 
 ## 남은 일
 

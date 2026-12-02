@@ -180,7 +180,7 @@ expect 0 "설정 JSON이 잘못돼도 지침 점검 성공" global --check
 expect 0 "설정 JSON이 잘못돼도 지침 미리보기 성공" global --diff
 expect 0 "설정 JSON이 잘못돼도 지침 적용 성공" global --apply
 expect 0 "잘못된 JSON도 원본 그대로 보존" cmp "$tmp/original" "$settings"
-expect 0 "기본 적용에서 Claude 지침 설치" grep -Fx '## 전역 작업 지침 (ysm-global)' "$claude"
+expect 0 "기본 적용에서 Claude 지침 설치" grep -Fx '## 전역 작업 지침' "$claude"
 
 printf '%s\n' '{"custom":true,"permissions":{"ask":["Bash(gh issue create:*)"]}}' > "$settings"
 cp "$settings" "$tmp/original"
@@ -206,8 +206,16 @@ cat > "$tmp/bin/gh" <<'SH'
 case "$*" in
   'api repos/example/fixture --jq '*) printf 'true\ttrue\tfalse\tfalse\tPR_TITLE\tPR_BODY\tmain\t%s\tfalse\tenabled\tenabled\n' "${FIXTURE_VISIBILITY:-private}" ;;
   'api repos/example/fixture/branches/develop') exit 1 ;;
+  'api repos/example/fixture/git/trees/HEAD?recursive=1 --jq '*)
+    if [ "${FIXTURE_REMOTE_WORKFLOW:-0}" = 1 ]; then
+      cat "$FIXTURE_DIR/tree"
+    else
+      sed '/\.github\/workflows\/ysm-contribution\.yml$/d' "$FIXTURE_DIR/tree"
+    fi
+    ;;
   'api -H Accept: application/vnd.github.raw repos/example/fixture/contents/AGENTS.md')
-    [ "${FIXTURE_DIRECT:-0}" = 1 ] && echo '<!-- ysm:direct-main -->'
+    if [ "${FIXTURE_DIRECT:-0}" = 1 ]; then echo '<!-- ysm:direct-main -->'
+    else cat "$FIXTURE_DIR/remote-agents"; fi
     ;;
   'api --paginate repos/example/fixture/collaborators?'*)
     [ "${FIXTURE_WRITERS_ERROR:-0}" = 0 ] || exit 1
@@ -283,6 +291,26 @@ esac
 SH
 chmod +x "$tmp/bin/gh"
 export FIXTURE_WORKFLOW_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+{
+  printf 'false\n100644\tfixture\tAGENTS.md\n'
+  git -C "$root" ls-files baseline/managed | while IFS= read -r file; do
+    rel="${file#baseline/managed/}"
+    case "$rel" in .githooks/*) mode=100755 ;; *) mode=100644 ;; esac
+    printf '%s\t%s\t%s\n' "$mode" "$(git hash-object "$root/$file")" "$rel"
+  done
+} > "$tmp/tree"
+{
+  printf '<!-- ysm-baseline:start rev=%s -->\n' "$(cksum < "$root/baseline/agents-block.md" | cut -d' ' -f1)"
+  cat "$root/baseline/agents-block.md"
+  echo '<!-- ysm-baseline:end -->'
+} > "$tmp/remote-agents"
+remote_check() { env GITHUB_ACTIONS= PATH="$tmp/bin:$PATH" sh "$root/tools/check-projects.sh" example/fixture; }
+expect 0 "기여 검사 없이도 관리 파일 상태 점검" remote_check
+expect 0 "최신 관리 파일과 기여 검사 미설치를 함께 표시" grep -Fx 'CURRENT example/fixture (기여 검사 미설치)' "$tmp/out"
+export FIXTURE_REMOTE_WORKFLOW=1
+expect 0 "설치된 기여 검사 파일도 최신으로 확인" remote_check
+expect 0 "설치된 기여 검사에 미설치 안내를 표시하지 않음" grep -Fx 'CURRENT example/fixture' "$tmp/out"
+
 cat > "$tmp/protection.json" <<'JSON'
 {
   "enforce_admins": {"enabled": false},
@@ -306,6 +334,10 @@ expect 1 "브랜치 보호 조회 실패가 전달됨" protect
 expect 1 "보호 조회 실패 시 브랜치 보호 PUT 없음" test -e "$tmp/payload"
 export FIXTURE_PROTECTION_ERROR=0
 expect 0 "현재 설정을 읽은 뒤 브랜치 보호를 갱신" protect
+expect 0 "브랜치 보호에서 다른 항목만 이름과 함께 표시" sh -c '
+  [ "$(grep -F "DIFFERS main 보호" "$1")" = "DIFFERS main 보호 — 관리자에게도 규칙 적용: 꺼짐 → 켜짐
+DIFFERS main 보호 — 기여 검사 연결: 꺼짐 → 켜짐" ]
+' sh "$tmp/out"
 expect 0 "기여 검사 App 지정, 기존 검사·PR 리뷰·푸시 제한 보존" jq -e '
   .enforce_admins and .required_status_checks.strict
   and (.required_status_checks.checks == [

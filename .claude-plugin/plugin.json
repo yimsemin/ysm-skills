@@ -1,6 +1,6 @@
 {
   "name": "ysm",
-  "description": "ysm project baseline and skills for Claude Code and Codex",
+  "description": "Project setup, global instructions, and reusable skills for Claude Code and Codex",
   "author": {
     "name": "YSM"
   }

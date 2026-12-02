@@ -31,7 +31,7 @@ else
     { echo "저장소 목록을 읽지 못했다. gh auth status 로 로그인을 확인한다" >&2; exit 2; }
   [ "$(printf '%s\n' "$repos" | grep -c .)" -lt "$limit" ] || echo "INFO 저장소를 ${limit}개까지만 조회한다" >&2
 fi
-echo "INFO 기본 브랜치의 관리 파일 상태 (로컬 훅 활성화와 GitHub 설정 제외)"
+echo "INFO GitHub 기본 브랜치의 관리 파일만 확인합니다. 브랜치 보호와 로컬 훅 활성화는 별도 점검 대상입니다."
 
 stale_found=0
 error_found=0
@@ -47,18 +47,22 @@ for repo in $(printf '%s\n' "$repos" | sort -u); do
   [ -n "$block" ] || { echo "NONE    $repo"; continue; }
 
   stale=""
+  workflow_note=""
+  if ! printf '%s\n' "$tree" | cut -f3 | grep -qxF "$workflow"; then
+    workflow_note=' (기여 검사 미설치)'
+  fi
   [ "$block" = "$expected" ] || stale="공통 규칙"
   while IFS= read -r want; do
     rel="${want##*"$tab"}"
-    if [ "$rel" = "$workflow" ] && ! printf '%s\n' "$tree" | grep -q "${tab}\.github/workflows/ysm-contribution\.yml\$"; then continue; fi
+    if [ "$rel" = "$workflow" ] && [ -n "$workflow_note" ]; then continue; fi
     printf '%s\n' "$tree" | grep -qxF "$want" || stale="${stale:+$stale, }$rel"
   done <<EOF
 $expected_files
 EOF
   if [ -z "$stale" ]; then
-    echo "CURRENT $repo"
+    printf 'CURRENT %s%s\n' "$repo" "$workflow_note"
   else
-    echo "STALE   $repo ($stale)"
+    printf 'STALE   %s (%s)%s\n' "$repo" "$stale" "$workflow_note"
     stale_found=1
   fi
 done
