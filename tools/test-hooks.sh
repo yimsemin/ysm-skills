@@ -90,6 +90,15 @@ git reset -q --hard origin/main
 printf '<!-- ysm:direct-main -->\n' >> AGENTS.md
 expect 0 "direct-main 선언 시 main 커밋 허용" c 8 "chore: declare direct main"
 expect 0 "direct-main 선언 시 main 푸시 허용" git push -q origin main
+git branch master HEAD
+git --git-dir="$tmp/remote.git" update-ref refs/heads/master "$(git rev-parse HEAD)"
+git switch -q master
+expect 1 "direct-main 선언이 있어도 master 직접 커밋은 차단" c 8m "fix: on master"
+git reset -q --hard
+git switch -q -c fix/master-fixture
+c 8p "fix: legacy master fixture"
+expect 1 "direct-main 선언이 있어도 master 직접 푸시는 차단" git push -q origin HEAD:master
+git switch -q main
 git reset -q --hard HEAD~1
 expect 1 "force push 차단" git push -q -f origin main
 expect 0 "YSM_ALLOW_FORCE=1이면 force push 허용" env YSM_ALLOW_FORCE=1 git push -q -f origin main
@@ -114,6 +123,22 @@ before="$(git -C "$tmp/p" ls-files -s -- .githooks | cut -d' ' -f2)"
 sh "$root/baseline/apply.sh" "$tmp/p" >/dev/null
 [ "$(modes)" = "$all_exec" ] && pass "기존 훅의 실행 권한 복구" || bad "기존 훅의 실행 권한 복구"
 [ "$(git -C "$tmp/p" ls-files -s -- .githooks | cut -d' ' -f2)" = "$before" ] && pass "권한 복구는 내용 변경을 스테이지하지 않음" || bad "권한 복구는 내용 변경을 스테이지하지 않음"
+
+git init -q -b main "$tmp/custom"
+git -C "$tmp/custom" config core.filemode false
+mkdir "$tmp/custom/.githooks"
+printf '%s\n' '#!/bin/sh' '# existing project hook' > "$tmp/custom/.githooks/pre-push"
+cp "$tmp/custom/.githooks/pre-push" "$tmp/custom-hook"
+sh "$root/baseline/apply.sh" "$tmp/custom" > "$tmp/custom-apply"
+expect 0 "사용자 훅은 차이로 보고" grep -q '^DIFFERS .githooks/pre-push ' "$tmp/custom-apply"
+expect 0 "추적하지 않던 사용자 훅 내용 보존" cmp "$tmp/custom-hook" "$tmp/custom/.githooks/pre-push"
+expect 1 "추적하지 않던 사용자 훅을 스테이지하지 않음" git -C "$tmp/custom" ls-files --error-unmatch .githooks/pre-push
+
+git -C "$tmp/p" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm 'chore: initialize fixture'
+git -C "$tmp/p" worktree add -qb worktree-fixture "$tmp/worktree"
+sh "$root/baseline/apply.sh" "$tmp/worktree" > "$tmp/worktree-apply"
+expect 1 "연결 worktree를 다시 초기화하지 않음" grep -q '^INFO git init' "$tmp/worktree-apply"
+expect 0 "연결 worktree에 베이스라인 적용 완료" sh "$root/baseline/apply.sh" --check "$tmp/worktree"
 
 # apply.sh: 꺼지게 되는 기존 훅을 알린다.
 off() { sh "$root/baseline/apply.sh" --dry-run "$1" | grep '꺼지는 훅'; }

@@ -3,9 +3,9 @@
 # 사용: repo-settings.sh [--apply] [소유자/저장소]   (생략하면 현재 폴더의 원격 저장소)
 # 표준:
 #   병합 방식  squash 허용(커밋 메시지는 PR 제목+본문), rebase 금지, merge commit은 develop이 있을 때만 허용
-#   보호 브랜치  main(있으면 develop): PR 필수, 관리자 포함, force push·삭제 금지
+#   보호 브랜치  기본 브랜치와 존재하는 main·develop: PR 필수, 관리자 포함, force push·삭제 금지
 #               AGENTS.md에 `<!-- ysm:direct-main -->`가 있으면 main의 PR 필수는 빼고 나머지는 같다
-#               이미 걸려 있는 필수 상태 확인(required_status_checks)은 그대로 보존한다
+#               기존 필수 상태 확인을 보존하고, PR 필수 브랜치에 기여 검사 결과를 연결한다
 #   쓰기 권한자  정확히 한 명일 때만 `ysm:direct-main`이 유효하다. 조회 실패 시 예외가 선언된 main은 변경하지 않는다
 #   브랜치 자동 삭제  끔(develop 같은 장기 브랜치가 `main` 병합 때 지워지지 않게. 작업 브랜치 정리는 에이전트가 한다)
 #   기본 브랜치  main(다르면 INFO만. 바꾸기 전에 main에 필요한 파일이 있는지 사람이 확인한다)
@@ -23,7 +23,7 @@ info="$(gh api "repos/$repo" --jq '[.permissions.admin, .allow_squash_merge, .al
 IFS='	' read -r admin sq mc rb sqt sqm del defb vis active ss sspp <<EOF
 $info
 EOF
-[ "$admin" = "true" ] || { echo "INFO $repo: admin 권한이 없어 건너뛴다"; exit 0; }
+[ "$admin" = "true" ] || { echo "INFO $repo: admin 권한이 없어 원격 정책을 확인·적용하지 못한다"; exit 1; }
 [ "$defb" = "main" ] || echo "INFO 기본 브랜치가 main이 아니다: $defb"
 
 has_develop=false
@@ -90,6 +90,23 @@ else
 fi
 
 # 3) 브랜치 보호
+# 먼저 워크플로가 실제 PR에서 성공해야 GitHub Actions를 검사 결과의 출처로 지정할 수 있다.
+policy_app=0
+workflow_active=0
+workflow_path='.github/workflows/ysm-contribution.yml'
+here="$(cd "$(dirname "$0")" && pwd)"
+workflow_hash="$(git hash-object "$here/managed/$workflow_path")"
+if [ "$(gh api "repos/$repo/contents/$workflow_path" --jq '.sha' 2>/dev/null || true)" = "$workflow_hash" ] &&
+  [ "$(gh api "repos/$repo/actions/workflows/ysm-contribution.yml" --jq '.state' 2>/dev/null || true)" = active ]; then
+  workflow_active=1
+  if suite="$(gh api "repos/$repo/actions/workflows/ysm-contribution.yml/runs?event=pull_request&status=success&per_page=1" --jq '.workflow_runs[0].check_suite_id // empty' 2>/dev/null)" && [ -n "$suite" ]; then
+    policy_app="$(gh api "repos/$repo/check-suites/$suite/check-runs?check_name=ysm-contribution-policy" --jq '[.check_runs[] | select(.name == "ysm-contribution-policy" and .conclusion == "success" and .app.slug == "github-actions") | .app.id][0] // 0' 2>/dev/null)" || policy_app=0
+  fi
+else
+  echo "INFO 기여 검사 미설정: 기본 브랜치에 최신 ysm-contribution.yml을 반영하고 활성화한다"
+fi
+case "$policy_app" in ''|*[!0-9]*) policy_app=0 ;; esac
+
 # 현재 상태와 PUT에 보존할 설정을 동일한 응답에서 얻는다.
 protection_settings() {
   gh api "repos/$repo/branches/$1/protection" --jq '
@@ -101,17 +118,26 @@ protection_settings() {
        dismissal_restrictions: (.dismissal_restrictions | if . then actors else null end),
        bypass_pull_request_allowances: (.bypass_pull_request_allowances | if . then actors else null end)}
       | with_entries(select(.value != null));
-    def checks:
+    def existing_checks:
       {strict, contexts}
       + (if .checks then {checks: [.checks[] | {context, app_id: (.app_id // -1)}]} else {} end);
+    def policy_checks($app):
+      (.checks // []) as $existing
+      | {strict: (.strict // false), checks:
+          (([$existing[] | {context, app_id: (.app_id // -1)}]
+             + [(.contexts // [])[] | . as $context | select(all($existing[]; .context != $context)) | {context: $context, app_id: -1}])
+            | map(select(.context != "ysm-contribution-policy"))
+            + [{context: "ysm-contribution-policy", app_id: $app}])};
     ('"$2"') as $need_pr
+    | ('"$3"') as $policy_app
     | if (.enforce_admins.enabled | type) != "boolean" then error("invalid protection response") else . end
     | ([
       (.enforce_admins.enabled // false), (.allow_force_pushes.enabled // false),
-      (.allow_deletions.enabled // false), (.required_pull_request_reviews != null)
+      (.allow_deletions.enabled // false), (.required_pull_request_reviews != null),
+      ($policy_app == 0 or any(.required_status_checks.checks[]?; .context == "ysm-contribution-policy" and .app_id == $policy_app))
     ] | @tsv),
     ({
-      required_status_checks: (.required_status_checks | if . then checks else null end),
+      required_status_checks: (.required_status_checks | if $policy_app != 0 then policy_checks($policy_app) elif . then existing_checks else null end),
       required_pull_request_reviews:
         (if $need_pr then (.required_pull_request_reviews | if . then reviews else {required_approving_review_count: 0} end)
          else null end),
@@ -125,11 +151,13 @@ protection_settings() {
     } | with_entries(select(.value != null))) | @json)
   '
 }
-branches="main"
-[ "$has_develop" = true ] && branches="main develop"
-protection_error=0
+branches="$defb"
+[ "$defb" = main ] || ! gh api "repos/$repo/branches/main" >/dev/null 2>&1 || branches="$branches main"
+[ "$has_develop" != true ] || [ "$defb" = develop ] || branches="$branches develop"
+protection_error=$((1 - workflow_active))
 for b in $branches; do
   need_pr=true
+  check_app="$policy_app"
   if [ "$b" = main ] && [ "$direct_main" = true ]; then
     if [ -z "$writers" ]; then
       echo "INFO main 보호: 쓰기 권한자 수를 확인할 때까지 변경을 건너뛴다"
@@ -137,8 +165,18 @@ for b in $branches; do
       continue
     fi
     need_pr=false
+    check_app=0
+    echo "INFO main 직행은 PR 기여 검사의 적용 범위에서 제외된다"
   fi
-  if snapshot="$(protection_settings "$b" "$need_pr" 2>&1)"; then
+  if [ "$need_pr" = true ] && [ "$workflow_active" = 1 ] && [ "$check_app" = 0 ]; then
+    echo "INFO $b 기여 검사 미등록: PR에서 첫 성공을 확인한 뒤 다시 실행한다"
+    protection_error=1
+  fi
+  branch_ref="$b"
+  case "$branch_ref" in
+    *[!a-zA-Z0-9._-]*) branch_ref="$(printf '%s' "$b" | LC_ALL=C od -An -v -tu1 | awk '{for (i = 1; i <= NF; i++) printf "%%%02X", $i}')" ;;
+  esac
+  if snapshot="$(protection_settings "$branch_ref" "$need_pr" "$check_app" 2>&1)"; then
     cur="$(printf '%s\n' "$snapshot" | sed -n '1p')"
     payload="$(printf '%s\n' "$snapshot" | sed -n '2p')"
   else
@@ -146,24 +184,27 @@ for b in $branches; do
       *"Upgrade to GitHub Pro"*)
         echo "INFO $b 보호: 무료 플랜의 비공개 저장소라 걸 수 없다(로컬 훅만 작동)"
         [ "${writers:-0}" -gt 1 ] && echo "INFO $b: 쓰기 권한자 ${writers}명의 병합과 직접 변경을 GitHub가 막지 못한다"
+        protection_error=1
         continue ;;
       *"Branch not protected"*)
         cur=none
         pr=null
+        required=null
         [ "$need_pr" = false ] || pr='{"required_approving_review_count":0}'
-        payload="{\"required_status_checks\":null,\"enforce_admins\":true,\"required_pull_request_reviews\":$pr,\"restrictions\":null,\"allow_force_pushes\":false,\"allow_deletions\":false}"
+        [ "$check_app" = 0 ] || required="{\"strict\":false,\"checks\":[{\"context\":\"ysm-contribution-policy\",\"app_id\":$check_app}]}"
+        payload="{\"required_status_checks\":$required,\"enforce_admins\":true,\"required_pull_request_reviews\":$pr,\"restrictions\":null,\"allow_force_pushes\":false,\"allow_deletions\":false}"
         ;;
       *) echo "INFO $b 보호: 조회 실패"; protection_error=1; continue ;;
     esac
   fi
-  want="true	false	false	$need_pr"
+  want="true	false	false	$need_pr	true"
   if [ "$cur" = "$want" ]; then
     echo "SAME $b 보호"
   else
-    echo "DIFFERS $b 보호: 현재 [$(printf '%s' "$cur" | tr '\t' ' ')] 목표 [enforce_admins force_push deletions pr_required = $(printf '%s' "$want" | tr '\t' ' ')]"
+    echo "DIFFERS $b 보호: 현재 [$(printf '%s' "$cur" | tr '\t' ' ')] 목표 [관리자 포함, force push 금지, 삭제 금지, PR 필요, 기여 검사 = $(printf '%s' "$want" | tr '\t' ' ')]"
     if [ "$apply" = 1 ]; then
       [ -n "$payload" ] || { echo "INFO $b 보호: 변경에 필요한 설정을 확인하지 못했다"; protection_error=1; continue; }
-      gh api -X PUT "repos/$repo/branches/$b/protection" --input - >/dev/null <<EOF
+      gh api -X PUT "repos/$repo/branches/$branch_ref/protection" --input - >/dev/null <<EOF
 $payload
 EOF
       echo "SET $b 보호"

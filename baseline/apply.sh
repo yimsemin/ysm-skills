@@ -56,7 +56,7 @@ if [ "$check" = 1 ]; then
   echo "STALE $stale. 갱신하려면 apply.sh를 실행한다"; exit 1
 fi
 
-if [ ! -d "$target/.git" ]; then
+if [ ! -e "$target/.git" ]; then
   echo "INFO git init (main)"
   [ "$dry" = 1 ] || git -C "$target" init -q -b main
 fi
@@ -174,7 +174,7 @@ for rel in $(list managed); do
   entry="$(git -C "$target" ls-files -s -- "$rel" 2>/dev/null || true)"
   case "$entry" in
     100644*) oid="$(printf '%s' "$entry" | cut -d' ' -f2)" ;;
-    "") [ "$filemode" = false ] && [ "$dry" = 0 ] && [ -f "$target/$rel" ] || continue
+    "") [ "$filemode" = false ] && [ "$dry" = 0 ] && cmp -s "$here/managed/$rel" "$target/$rel" || continue
         oid="$(git -C "$target" hash-object -w --path="$rel" -- "$rel")" ;;
     *) continue ;;
   esac

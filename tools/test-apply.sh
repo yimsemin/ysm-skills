@@ -98,6 +98,7 @@ expect 1 "기본 적용도 설정 파일을 만들지 않음" test -e "$settings
 
 mkdir "$tmp/bin"
 export FIXTURE_DIR="$tmp"
+export FIXTURE_WORKFLOW_HASH="$(git hash-object "$root/baseline/managed/.github/workflows/ysm-contribution.yml")"
 cat > "$tmp/bin/gh" <<'SH'
 #!/bin/sh
 case "$*" in
@@ -110,6 +111,14 @@ case "$*" in
     [ "${FIXTURE_WRITERS_ERROR:-0}" = 0 ] && echo fixture
     ;;
   'api repos/example/fixture/vulnerability-alerts') exit 0 ;;
+  'api repos/example/fixture/contents/.github/workflows/ysm-contribution.yml --jq .sha')
+    [ "${FIXTURE_WORKFLOW_MISSING:-0}" = 0 ] && echo "$FIXTURE_WORKFLOW_HASH"
+    ;;
+  'api repos/example/fixture/actions/workflows/ysm-contribution.yml --jq .state') echo active ;;
+  'api repos/example/fixture/actions/workflows/ysm-contribution.yml/runs?'*)
+    [ "${FIXTURE_WORKFLOW_NO_RUN:-0}" != 1 ] && echo 123
+    ;;
+  'api repos/example/fixture/check-suites/123/check-runs?'*) echo 15368 ;;
   'api repos/example/fixture/branches/main/protection --jq '*)
     [ "${FIXTURE_PROTECTION_ERROR:-0}" = 0 ] || exit 1
     jq -r "$4" "$FIXTURE_DIR/protection.json"
@@ -126,7 +135,7 @@ cat > "$tmp/protection.json" <<'JSON'
   "allow_deletions": {"enabled": false},
   "required_status_checks": {
     "strict": true,
-    "contexts": ["ci", "lint"],
+    "contexts": ["ci", "lint", "legacy"],
     "checks": [{"context": "ci", "app_id": 42}, {"context": "lint", "app_id": null}]
   },
   "required_pull_request_reviews": {"required_approving_review_count": 1, "require_code_owner_reviews": true},
@@ -142,12 +151,31 @@ expect 1 "브랜치 보호 조회 실패가 전달됨" protect
 expect 1 "보호 조회 실패 시 브랜치 보호 PUT 없음" test -e "$tmp/payload"
 export FIXTURE_PROTECTION_ERROR=0
 expect 0 "현재 설정을 읽은 뒤 브랜치 보호를 갱신" protect
-expect 0 "필수 검사 App 지정, PR 리뷰, 푸시 제한 보존" jq -e '
+expect 0 "기여 검사 App 지정, 기존 검사·PR 리뷰·푸시 제한 보존" jq -e '
   .enforce_admins and .required_status_checks.strict
-  and (.required_status_checks.checks | map(.app_id) == [42, -1])
+  and (.required_status_checks.checks == [
+    {context: "ci", app_id: 42}, {context: "lint", app_id: -1},
+    {context: "legacy", app_id: -1}, {context: "ysm-contribution-policy", app_id: 15368}
+  ])
   and (.required_pull_request_reviews.required_approving_review_count == 1)
   and .required_pull_request_reviews.require_code_owner_reviews
   and (.restrictions.users == ["fixture"]) and .required_conversation_resolution
+' "$tmp/payload"
+
+export FIXTURE_WORKFLOW_MISSING=0 FIXTURE_WORKFLOW_NO_RUN=1 FIXTURE_DIRECT=1
+expect 0 "main 직행 저장소는 워크플로가 활성화되어 있으면 첫 PR을 요구하지 않음" protect
+expect 0 "main 직행 설정에는 PR 필수 검사를 추가하지 않음" jq -e '
+  .required_pull_request_reviews == null
+  and all(.required_status_checks.checks[]; .context != "ysm-contribution-policy")
+' "$tmp/payload"
+
+export FIXTURE_DIRECT=0
+expect 1 "PR 필수 브랜치는 첫 기여 검사 전까지 미완료" protect
+export FIXTURE_WORKFLOW_MISSING=1
+expect 1 "워크플로 미배포는 원격 정책 미완료" protect
+expect 0 "워크플로 미배포 시 기존 검사를 보존하고 필수 기여 검사 등록을 보류" jq -e '
+  (.required_status_checks.contexts == ["ci", "lint", "legacy"])
+  and all(.required_status_checks.checks[]; .context != "ysm-contribution-policy")
 ' "$tmp/payload"
 
 [ "$fail" = 0 ] && echo "OK"

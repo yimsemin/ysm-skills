@@ -5,7 +5,7 @@ description: Check and install the ysm global instructions (Claude ~/.claude/CLA
 
 # setup-machine
 
-전역 지침 파일 두 곳의 `ysm-global` 구역을 점검하고 사용자 승인 후 스크립트로 갱신한다. 어느 폴더에서나 실행할 수 있다. 적용 범위는 전역 지침 파일과 그 백업이다.
+개인의 소통·판단·프로젝트 작업 기준을 이 컴퓨터에서 사용하는 에이전트에 적용한다. 어느 폴더에서나 전역 지침의 `ysm-global` 구역을 점검하고 사용자 승인 후 갱신할 수 있다. 적용 범위는 전역 지침 파일과 그 백업이다.
 
 ## 1. 정본 받기
 

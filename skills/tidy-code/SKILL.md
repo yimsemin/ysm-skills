@@ -1,11 +1,11 @@
 ---
 name: tidy-code
-description: Tidy a project's code, CSS and tests without changing behavior - remove unused code, styles, dependencies and files, merge duplicates into shared pieces so the total shrinks, flatten tangled structure, and cut or repair weak tests. Use after big changes or when the user asks to refactor, clean up code or CSS, or reduce tests. 코드 정리, 리팩터링, 스파게티 코드 개선, 미사용 코드·CSS 삭제, 테스트 줄이기·검증.
+description: Tidy production code and CSS without changing behavior by removing unused code, styles and dependencies, consolidating duplicates, and simplifying structure. Use for code cleanup or refactoring. 코드 정리, 리팩터링, 미사용 코드·스타일·의존성 삭제, 중복 구현 정리.
 ---
 
 # tidy-code
 
-동작을 바꾸지 않고 코드·CSS·테스트를 더 짧고 단순하게 만든다.
+동작을 유지하며 코드·스타일·의존성을 단순하게 만든다. 테스트는 기존 동작이 유지되는지 확인하는 데 사용한다. 테스트 자체를 정리해 달라는 요청은 [`tidy-tests`](../tidy-tests/SKILL.md)를 따른다.
 
 ## 허용과 금지
 
@@ -26,20 +26,11 @@ description: Tidy a project's code, CSS and tests without changing behavior - re
 - **미사용**: 코드·CSS·의존성·파일·주석 처리된 코드.
 - **중복**: 같은 로직, 값만 다른 CSS. 케이스마다 따로 붙은 CSS는 기본 구조 + 변형으로 합칠 수 있는지 본다.
 - **구조**: 여러 일을 하는 큰 함수·파일, 깊게 얽힌 조건, 낡은 방식.
-- **테스트**: 아래 3단계.
 
-## 3. 테스트 검증
+## 3. 수정
 
-기존 테스트도 믿을 수 있어야 한다.
+묶음(미사용 삭제, 중복 통합, 구조)마다 고치고 테스트·빌드를 새로 실행한다. 깨지면 해당 변경을 좁히고 원인을 확인한다. 동작이나 공개 인터페이스가 바뀌는 수정은 별도 결정 항목으로 남긴다. 두 정리를 함께 요청받으면 같은 기준선에서 코드 정리를 먼저 검증하고, 테스트 변경을 별도 묶음으로 검토한다.
 
-- **쓸모**: 극단 상황 가정, 다른 테스트와 같은 확인, 구현 세부에 묶인 것은 통합하거나 삭제 후보로 올린다.
-- **신뢰**: 단언이 없거나 항상 통과하는 것, 건너뛴 것, 불안정한 것을 찾는다. 핵심 테스트는 대상 동작을 임시로 깨 보아 **실패하는지** 확인하고 즉시 원복한다. 미커밋 사용자 변경이 있으면 이 확인은 하지 않는다.
-- 기대값을 현재 결과에 맞춰 고쳐 통과시키지 않는다.
+## 4. 보고
 
-## 4. 수정
-
-요청 없이 하는 작업 후 점검은 고치는 범위를 대상 `AGENTS.md`의 점검 규칙에 맞춘다. 묶음(미사용 삭제, 중복 통합, 구조, 테스트)마다 고치고 테스트·빌드를 새로 실행한다. 깨지면 그 묶음을 되돌리고 원인을 보고한다. 동작이 바뀔 수 있는 수정과 공개 인터페이스 변경은 결정 항목으로 남긴다. 커밋은 사용자가 요청할 때 묶음별로 한다.
-
-## 5. 보고
-
-"한 일 / 확인하지 못한 것 / 하지 않은 것"으로 나누고 결정 항목을 맨 위에 둔다. 줄어든 규모(파일·줄·테스트 수)와 전후 테스트·빌드 결과를 쓴다. 문자열로 조립하는 클래스명 같은 동적 참조는 "확인하지 못한 것"에 쓴다.
+정리한 내용과 전후 테스트·빌드 결과를 보고한다. 문자열로 조립하는 클래스명 같은 동적 참조는 확인한 범위를 밝힌다.
