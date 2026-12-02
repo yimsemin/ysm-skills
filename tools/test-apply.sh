@@ -37,6 +37,7 @@ git clone -q "$project" "$tmp/clone"
 expect 1 "새 클론의 비활성 훅 감지" baseline --check "$tmp/clone"
 expect 0 "정상 설치 상태는 CURRENT" baseline --check "$project"
 chmod -x "$project/.githooks/pre-commit"
+expect 1 "일괄 점검도 훅 실행 권한 누락 감지" baseline --refresh --dry-run "$project"
 expect 1 "작업 트리에서 실행 권한이 사라진 훅 감지" baseline --check "$project"
 chmod +x "$project/.githooks/pre-commit"
 sed 's/^## 공통 작업 규칙$/## 수동으로 수정한 규칙/' "$project/AGENTS.md" > "$tmp/edited"
@@ -140,7 +141,9 @@ case "$*" in
     [ "${FIXTURE_DIRECT:-0}" = 1 ] && echo '<!-- ysm:direct-main -->'
     ;;
   'api --paginate repos/example/fixture/collaborators?'*)
-    [ "${FIXTURE_WRITERS_ERROR:-0}" = 0 ] && echo fixture
+    [ "${FIXTURE_WRITERS_ERROR:-0}" = 0 ] || exit 1
+    printf 'fixture\tUser\n'
+    if [ "${FIXTURE_DIRECT:-0}" = 0 ] && [ "${FIXTURE_SOLO:-0}" = 0 ]; then printf 'reviewer\tUser\n'; fi
     ;;
   'api repos/example/fixture/vulnerability-alerts') exit 0 ;;
   'api repos/example/fixture/contents/.github/workflows/ysm-contribution.yml --jq .sha')
@@ -194,6 +197,19 @@ expect 0 "기여 검사 App 지정, 기존 검사·PR 리뷰·푸시 제한 보�
   and .required_pull_request_reviews.require_code_owner_reviews
   and (.restrictions.users == ["fixture"]) and .required_conversation_resolution
 ' "$tmp/payload"
+
+export FIXTURE_SOLO=1
+expect 1 "1인 저장소에서 충족할 수 없는 승인 요건 감지" protect --only protection
+expect 0 "기존 승인 요건을 자동으로 낮추지 않음" jq -e '.required_pull_request_reviews.require_code_owner_reviews' "$tmp/payload"
+cp "$tmp/protection.json" "$tmp/team-protection.json"
+jq '.required_pull_request_reviews = {required_approving_review_count: 0}' "$tmp/team-protection.json" > "$tmp/protection.json"
+expect 0 "1인 저장소에도 PR과 기여 검사 유지" protect
+expect 0 "독립 승인 없이 PR과 기여 검사 설정 보존" jq -e '
+  .required_pull_request_reviews.required_approving_review_count == 0
+  and any(.required_status_checks.checks[]; .context == "ysm-contribution-policy")
+' "$tmp/payload"
+mv "$tmp/team-protection.json" "$tmp/protection.json"
+export FIXTURE_SOLO=0
 
 export FIXTURE_WORKFLOW_MISSING=0 FIXTURE_WORKFLOW_NO_RUN=1 FIXTURE_DIRECT=1
 expect 0 "main 직행 저장소는 워크플로가 활성화되어 있으면 첫 PR을 요구하지 않음" protect

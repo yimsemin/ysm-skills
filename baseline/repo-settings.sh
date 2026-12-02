@@ -53,10 +53,12 @@ direct_main=false
 if [ "$only" != merge ] && [ "$only" != security ]; then
   gh api -H "Accept: application/vnd.github.raw" "repos/$repo/contents/AGENTS.md" 2>/dev/null | grep -q '^<!-- ysm:direct-main -->' && direct_main=true
   # 쓰기 권한자 수(소유자 포함). 조회 실패는 확인된 0명과 구분한다.
-  if logins="$(gh api --paginate "repos/$repo/collaborators?per_page=100" --jq '.[] | select(.permissions.push) | .login' 2>/dev/null)"; then
-    writers="$(printf '%s\n' "$logins" | grep -c .)" || writers=0
+  if logins="$(gh api --paginate "repos/$repo/collaborators?per_page=100" --jq '.[] | select(.permissions.push) | [.login, .type] | @tsv' 2>/dev/null)"; then
+    writers="$(printf '%s\n' "$logins" | awk 'NF { count++ } END { print count+0 }')"
+    human_writers="$(printf '%s\n' "$logins" | awk '$2 == "User" { count++ } END { print count+0 }')"
   else
     writers=""
+    human_writers=""
     echo "INFO 쓰기 권한자 조회 실패"
   fi
   if [ -n "$writers" ] && [ "$writers" -ne 1 ] && [ "$direct_main" = true ]; then
@@ -164,7 +166,9 @@ protection_settings() {
     | ([
       (.enforce_admins.enabled // false), (.allow_force_pushes.enabled // false),
       (.allow_deletions.enabled // false), (.required_pull_request_reviews != null),
-      ($policy_app == 0 or any(.required_status_checks.checks[]?; .context == "ysm-contribution-policy" and .app_id == $policy_app))
+      ($policy_app == 0 or any(.required_status_checks.checks[]?; .context == "ysm-contribution-policy" and .app_id == $policy_app)),
+      (.required_pull_request_reviews.required_approving_review_count // 0),
+      (.required_pull_request_reviews | (.require_code_owner_reviews == true or .require_last_push_approval == true))
     ] | @tsv),
     ({
       required_status_checks: (.required_status_checks | if $policy_app != 0 then policy_checks($policy_app) elif . then existing_checks else null end),
@@ -230,6 +234,16 @@ EOF
       fi
       continue
     fi
+    if [ "$need_pr" = true ] && [ -n "$human_writers" ]; then
+      approvals="$(printf '%s\n' "$cur" | cut -f6)"
+      independent="$(printf '%s\n' "$cur" | cut -f7)"
+      if { [ "$approvals" -gt 0 ] && [ "$approvals" -ge "$human_writers" ]; } ||
+        { [ "$human_writers" -eq 1 ] && [ "$independent" = true ]; }; then
+        echo "DIFFERS $b PR 승인: 쓰기 권한자가 작성한 PR은 독립 승인을 충족할 수 없다. 승인 설정을 검토한다"
+        protection_error=1
+      fi
+    fi
+    cur="$(printf '%s\n' "$cur" | cut -f1-5)"
   else
     case "$snapshot" in
       *"Upgrade to GitHub Pro"*)

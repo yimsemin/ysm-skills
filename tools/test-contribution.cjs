@@ -78,6 +78,10 @@ test('requires conventional titles on main and develop and accepts web-editor fo
     await assert.rejects(check({ ...branches, title: 'Update project rules' }), /PR 제목을/);
     await assert.rejects(check({ ...branches, title: 'docs:  update project rules' }), /PR 제목을/);
     await check({ ...branches, title: 'docs(baseline)!: Update project rules' });
+    await check({ ...branches, title: `docs: ${'한'.repeat(66)}` });
+    await assert.rejects(check({ ...branches, title: `docs: ${'한'.repeat(67)}` }), /72자/);
+    await assert.rejects(check({ ...branches, title: 'docs: Update project rules.' }), /마침표/);
+    await assert.rejects(check({ ...branches, title: 'docs: Update project rules。' }), /마침표/);
   }
 });
 

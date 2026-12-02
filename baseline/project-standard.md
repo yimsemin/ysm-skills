@@ -19,10 +19,11 @@
 ## 기여 검사 적용
 
 - 로컬 훅은 커밋 메시지의 AI 작성 표식·트레일러·세션 링크를 정리한다. GitHub 기여 검사는 작성자와 봇 모두의 PR 제목·본문과 포함 커밋 전체에서 같은 종류의 표식을 확인한다. 250개 초과 PR과 merge queue는 GitHub 커밋 비교 API를 사용한다.
-- `main`과 `develop`을 포함한 모든 대상 브랜치의 PR 제목은 `<type>(<선택 scope>): <요약>`으로 쓴다. squash 병합 시 PR 제목·본문을 사용하고, 병합 화면에서 메시지를 바꾸면 유지관리자가 최종 메시지를 확인한다.
+- `main`과 `develop`을 포함한 모든 대상 브랜치의 PR 제목은 `<type>(<선택 scope>): <요약>`으로 쓰고, 로컬 커밋 제목과 같이 72자 이내로 작성하며 끝에 마침표를 붙이지 않는다. squash 병합 시 PR 제목·본문을 사용하고, 병합 화면에서 메시지를 바꾸면 유지관리자가 최종 메시지를 확인한다.
 - 첫 적용 때 `apply.sh --with-contribution`으로 워크플로를 설치한다. 외부 PR을 받지 않는 1인 직행 저장소는 로컬 훅을 기본으로 쓰며, 이미 설치한 워크플로는 계속 관리한다.
 - `repo-settings.sh --only protection`으로 브랜치 보호를 먼저 적용할 수 있다. 워크플로를 기본 브랜치에 반영하고 정상 PR에서 성공한 뒤 `--only contribution`으로 PR 필수 보호 브랜치에 `ysm-contribution-policy` 필수 검사를 연결한다. 프로젝트의 기존 빌드·테스트 검사도 유지한다.
-- `pull_request`는 PR 변경이 포함된 워크플로 정의를 사용한다. PR 필수 브랜치에서는 해당 브랜치의 [`CODEOWNERS`](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)에 기여 검사 워크플로와 `CODEOWNERS` 파일 자체의 소유자를 지정하고 코드 소유자 승인을 요구한다. `main` 직행 저장소에서 외부 PR을 병합할 때는 유지관리자가 해당 파일의 변경 여부를 직접 확인한다.
+- `pull_request`는 PR 변경이 포함된 워크플로 정의를 사용한다. 독립 승인자가 실제로 있는 PR 필수 브랜치에서는 해당 브랜치의 [`CODEOWNERS`](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)에 기여 검사 워크플로와 `CODEOWNERS` 자체를 지정하고 소유자 승인을 요구한다. `CODEOWNERS`에 지정된 사람이 해당 PR을 승인할 수 있는지 확인한다.
+- 1인 저장소도 PR과 기여 검사를 유지할 수 있다. 사람의 필수 승인 수는 0으로 두고 코드 소유자 승인과 마지막 푸시의 독립 승인 요구는 해제한다. 유지관리자는 기여 검사 정의와 `CODEOWNERS`의 변경을 병합 전에 직접 검토한다. `repo-settings.sh --only protection`은 쓰기 권한자 수로 충족할 수 없는 기존 승인 설정을 표시한다. 기존 승인 요건의 완화는 별도 확인 후 적용한다.
 - 공개 저장소의 포크 워크플로는 기본적으로 첫 기여자에게 실행 승인을 요구한다. 모든 외부 기여의 실행을 검토해야 하면 `repo-settings.sh --only security --fork-approval all_external_contributors`를 사용한다. 실행 승인과 PR 병합 검토는 별개다.
 - `main` 직행에는 로컬 훅을 사용한다. 직접 푸시를 GitHub에서 커밋 메시지 기준으로 차단해야 하는 저장소는 지원 플랜에서 [커밋 메타데이터 ruleset](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository#adding-metadata-restrictions)을 필요한 보호 브랜치에 선택적으로 적용한다.
 
@@ -44,4 +45,4 @@ Husky나 `.git/hooks`의 전용 훅이 있으면 기존 실행 경로를 유지�
 
 ## 적용한 저장소 일괄 갱신
 
-정본을 한 번 받아 커밋을 기준으로 고정한 다음 `sh tools/refresh-projects.sh <폴더>...`로 기존 로컬 저장소의 관리 파일만 미리 본다. `--apply`는 이전 표준으로 확인된 파일과 관리 구역을 갱신한다. `CURRENT`는 끝내고 `REVIEW`에 나온 첫 이관, 전용 파일, 관리 구역 충돌만 검토한다. 훅 활성화, 초기 파일, Dependabot, GitHub 설정은 각각 해당 범위의 적용을 요청받았을 때 점검한다. 설치·실행 경로를 바꾼 경우에 프로젝트 전용 파일 위치를 다시 검증한다.
+정본을 한 번 받아 커밋을 기준으로 고정한 다음 `sh tools/refresh-projects.sh <폴더>...`로 기존 로컬 저장소의 관리 파일만 미리 본다. `--apply`는 이전 표준과 일치하는 로컬 파일과 관리 구역을 갱신한다. 스테이징하지 않은 `AGENTS.md` 관리 구역 밖 편집은 보존한다. `CURRENT`는 끝내고 `REVIEW`에 나온 첫 이관, 스테이징된 변경, 프로젝트 수정, 출처 미확인, 훅 실행 권한 누락을 표시된 이유대로 검토한다. 훅 활성화, 초기 파일, Dependabot, GitHub 설정은 각각 해당 범위의 적용을 요청받았을 때 점검한다. 설치·실행 경로를 바꾼 경우에 프로젝트 전용 파일 위치를 다시 검증한다.

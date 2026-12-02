@@ -103,6 +103,19 @@ known_managed() {
   committed="$(git -C "$target" show "HEAD:$1" 2>/dev/null | git -C "$here" hash-object --stdin)" || return 1
   grep -qxF "$1 $committed" "$here/managed-history.txt"
 }
+has_no_staged_change() {
+  git -C "$target" diff --cached --quiet -- "$1"
+}
+refresh_file_reason() {
+  if [ -L "$target/$1" ]; then echo "링크"; return; fi
+  if ! has_no_staged_change "$1"; then echo "스테이징된 변경"; return; fi
+  if [ ! -f "$target/$1" ]; then echo "파일 누락"; return; fi
+  local_blob="$(git -C "$here" hash-object --no-filters "$target/$1")" || { echo "읽기 실패"; return; }
+  if grep -qxF "$1 $local_blob" "$here/managed-history.txt"; then return; fi
+  if known_managed "$1" || git -C "$target" show "HEAD:$1" 2>/dev/null | cmp -s "$here/managed/$1" -; then
+    echo "프로젝트에서 수정함"
+  else echo "출처 미확인"; fi
+}
 replaceable() {
   clean "$1" || return 1
   case "$1" in .githooks/*) [ "$hook_mode" = replace ] && return 0 ;; esac
@@ -124,19 +137,27 @@ if [ "$refresh" = 1 ]; then
     last=${markers#* }
     previous="$(sed -n "${first}s/^<!-- ysm-baseline:start rev=\([0-9][0-9]*\) -->$/\1/p" "$agents")"
     actual="$(sed -n "${first},${last}p" "$agents" | sed '1d;$d' | cksum | cut -d' ' -f1)"
-    if [ "$previous" = "$actual" ] && grep -qxF "AGENTS.md rev=$actual" "$here/managed-history.txt" && clean AGENTS.md; then
+    if ! has_no_staged_change AGENTS.md; then
+      review="AGENTS.md (스테이징된 변경)"
+    elif [ "$previous" = "$actual" ] && grep -qxF "AGENTS.md rev=$actual" "$here/managed-history.txt"; then
       needs_refresh=1
+    elif [ -n "$previous" ] && grep -qxF "AGENTS.md rev=$previous" "$here/managed-history.txt"; then
+      review="AGENTS.md 관리 구역 (프로젝트에서 수정함)"
     else
-      review="AGENTS.md 관리 구역"
+      review="AGENTS.md 관리 구역 (출처 미확인)"
     fi
   fi
   for rel in $managed_files; do
-    if [ -L "$target/$rel" ]; then
-      review="${review:+$review, }$rel"
-    elif ! cmp -s "$here/managed/$rel" "$target/$rel"; then
-      if replaceable "$rel"; then needs_refresh=1
-      else review="${review:+$review, }$rel"; fi
+    if [ -L "$target/$rel" ] || ! cmp -s "$here/managed/$rel" "$target/$rel"; then
+      reason="$(refresh_file_reason "$rel")"
+      if [ -z "$reason" ]; then needs_refresh=1
+      else review="${review:+$review, }$rel ($reason)"; fi
     fi
+    case "$rel" in .githooks/*)
+      if [ -f "$target/$rel" ] && ! hook_executable "$rel"; then
+        review="${review:+$review, }$rel (실행 권한 누락)"
+      fi ;;
+    esac
   done
   if [ -n "$review" ]; then echo "REVIEW $review"; exit 1; fi
   if [ "$needs_refresh" = 0 ]; then echo "CURRENT"; exit 0; fi
@@ -180,6 +201,15 @@ fi
 for rel in $managed_files; do
   case "$rel" in .githooks/*) [ "$defer_hooks" = 0 ] || continue ;; esac
   src="$here/managed/$rel"; dst="$target/$rel"
+  if [ "$refresh" = 1 ]; then
+    if ! cmp -s "$src" "$dst" || [ -L "$dst" ]; then
+      reason="$(refresh_file_reason "$rel")"
+      if [ -n "$reason" ]; then echo "REVIEW $rel ($reason)"; exit 1; fi
+      copy "$src" "$dst"
+      echo "UPDATED $rel (이전 정본과 일치)"
+    fi
+    continue
+  fi
   if [ -L "$dst" ]; then echo "DIFFERS $rel (기존 링크를 보존한다)"
   elif [ ! -e "$dst" ]; then echo "CREATED $rel"; copy "$src" "$dst"
   elif cmp -s "$src" "$dst"; then same "$rel"
@@ -245,8 +275,13 @@ elif [ -n "$markers" ]; then
   if cmp -s "$tmp" "$agents"; then
     same "AGENTS.md (baseline block)"
   else
-    echo "UPDATED AGENTS.md (baseline block)"
+    if [ "$refresh" = 1 ] && ! has_no_staged_change AGENTS.md; then
+      echo "REVIEW AGENTS.md (스테이징된 변경)"
+      exit 1
+    fi
     [ "$dry" = 1 ] || { cat "$tmp" > "$agents" && cmp -s "$tmp" "$agents"; }
+    if [ "$refresh" = 1 ]; then echo "UPDATED AGENTS.md 관리 구역 (이전 정본과 일치)"
+    else echo "UPDATED AGENTS.md (baseline block)"; fi
   fi
   rm -f "$tmp"
   trap - EXIT
