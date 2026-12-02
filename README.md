@@ -57,6 +57,19 @@ README 작성, 문서 점검을 비롯한 스킬은 [로드맵](docs/roadmap.md)
 
 설치한 스킬을 최신으로 유지하려면 `/plugin`의 **Marketplaces**에서 `ysm-skills`를 선택해 자동 업데이트를 켜세요. 바로 갱신하려면 같은 메뉴에서 **Update marketplace**를 선택하세요.
 
+## Codex 플러그인 설치 (선택)
+
+터미널에서 `codex` 명령을 쓸 수 있다면 아래 명령을 한 줄씩 실행하세요.
+
+```sh
+codex plugin marketplace add yimsemin/ysm-skills
+codex plugin add ysm@ysm-skills
+```
+
+설치 후 Codex에서 작업할 프로젝트를 열고 새 채팅이나 CLI 세션을 시작하세요. 같은 컴퓨터의 다른 프로젝트에서도 “동작을 유지하면서 미사용 코드와 중복 구현을 찾아줘”처럼 작업을 설명하면 Codex가 요청에 맞는 스킬을 선택할 수 있습니다. 직접 고르려면 입력창에 `$`를 입력하고 `ysm:tidy-code`, `ysm:audit-docs` 같은 스킬을 검색하세요.
+
+Codex는 앱이나 CLI를 시작할 때 등록한 GitHub 마켓플레이스의 변경을 확인하고 설치된 플러그인을 자동으로 갱신합니다. 갱신 대상은 GitHub에 올라간 변경입니다. 앱을 켜 둔 상태에서 바로 최신본을 쓰려면 터미널에서 `codex plugin marketplace upgrade ysm-skills`를 실행한 뒤 새 채팅이나 CLI 세션을 시작하세요. [Codex 마켓플레이스 명령](https://learn.chatgpt.com/docs/developer-commands#codex-plugin-marketplace)
+
 ## 라이선스
 
 [MIT](LICENSE)

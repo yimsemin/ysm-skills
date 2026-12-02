@@ -28,7 +28,7 @@ sh tools/test-apply.sh                     # 규칙 적용·점검 회귀 테스
 <!-- ysm:direct-main -->
 - 커밋·PR 제목은 영어로 쓰는 것을 권장한다.
 - `main`에 푸시하거나 PR을 열면 GitHub Actions가 저장소 검증과 훅·기여 검사·적용 회귀 테스트를 macOS와 Windows에서 실행한다. 푸시한 뒤 결과를 확인한다.
-- 이 저장소는 버전을 쓰지 않는다. `.claude-plugin/`의 두 매니페스트에 `version`을 넣지 않는다(넣으면 설치된 플러그인이 커밋마다 갱신되지 않는다).
+- 이 저장소는 버전을 쓰지 않는다. Claude Code가 Git 커밋을 기준으로 플러그인을 갱신하도록 `.claude-plugin/`의 두 매니페스트에서 `version`을 생략한다.
 
 ## 파일 구조
 
@@ -36,7 +36,7 @@ sh tools/test-apply.sh                     # 규칙 적용·점검 회귀 테스
 - `.agents/skills/<name>/SKILL.md`: 이 저장소에서만 쓰는 스킬의 정본(Codex가 읽는 위치). Claude Code는 `.claude/skills/`를 읽으므로 같은 내용을 복사해 두고, 정본을 고친 뒤 `cp -R .agents/skills/. .claude/skills/`로 맞춘다(`validate.sh`가 일치를 검사한다). 명령은 저장소 루트 기준으로 쓴다.
 - `baseline/`: [프로젝트 적용 표준](baseline/project-standard.md), 공통 설정, 조건부 규칙의 정본. 파일 적용 방식은 `apply.sh` 머리 주석을 따른다. `repo-settings.sh`는 GitHub 설정을 점검·적용하며 `$src`에서 실행한다.
 - `global/`: `agents.md`는 전역 지침의 정본이다. 사용자 승인 후 `apply-global.sh`가 `~/.claude/CLAUDE.md`와 `~/.codex/AGENTS.md`의 마커 구역만 갱신한다. `chat-claude.md`(claude.ai)와 `chat-chatgpt.md`(ChatGPT, 1500자 이내)는 계정 설정에 붙여넣는 대화용 지침이며, `agents.md`와 겹치는 줄은 허용하되 바꿀 때 함께 확인한다. 직업·자기소개 같은 개인 칸은 저장소에 두지 않는다.
-- `.claude-plugin/`: Claude Code 마켓플레이스·플러그인 매니페스트.
+- `.claude-plugin/`: Claude Code와 Codex가 함께 읽는 마켓플레이스·플러그인 매니페스트. 저장소 루트의 `skills/`를 배포한다.
 - `docs/references.md`: 참고한 외부 자료와 가져온 원칙.
 
 ## 저장소 규칙
