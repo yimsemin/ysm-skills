@@ -5,7 +5,7 @@ description: Check or update global instructions on this computer (Claude ~/.cla
 
 # setup-machine
 
-개인의 소통·판단·프로젝트 작업 기준을 이 컴퓨터에서 사용하는 에이전트에 적용한다. 어느 폴더에서나 전역 지침의 `ysm-global` 구역을 점검하고 사용자 승인 후 갱신할 수 있다. 적용 범위는 전역 지침 파일과 그 백업이다.
+이 컴퓨터의 에이전트 전역 지침에서 `ysm-global` 구역을 점검하고, 승인받아 갱신한다.
 
 ## 1. 정본 받기
 
@@ -17,28 +17,21 @@ gh repo clone yimsemin/ysm-skills "$src" -- --depth 1 -q 2>/dev/null \
   || git clone --depth 1 -q https://github.com/yimsemin/ysm-skills "$src"
 ```
 
-셸 변수는 명령 호출 사이에 유지되지 않는다. 위 블록과 `$src`를 쓰는 명령은 한 번의 실행으로 묶거나, 출력한 경로를 이후 명령에 직접 적는다. 받지 못하면(네트워크·권한) 그 사실을 알리고 멈춘다.
+같은 셸에서 이어서 실행하거나 복제 경로를 기록해 후속 호출에 사용한다. 정본을 받지 못하면 원인을 보고하고 멈춘다.
 
 ## 2. 점검
+
+Windows 개발 도구도 함께 점검해 달라는 요청이 있으면 정본의 `docs/windows-machine-check.md`를 읽고 별도로 점검한다.
 
 ```sh
 sh "$src/global/apply-global.sh" --check
 ```
 
-| 상태 | 뜻 | 처리 |
-|---|---|---|
-| `CURRENT` | 최신 | 해당 파일 유지 |
-| `MISSING` | 파일 없음 | 3단계 |
-| `OLD` | 구역이 낡음 | 3단계 |
-| `UNMARKED` | 사용자 줄만 있고 구역 없음 | 3단계 |
-| `INVALID` | 지침 마커 오류 또는 지침·설정 파일이 같은 파일을 가리킴 | 해당 파일을 보고하고 갱신을 멈춘다 |
-| `NOAPP` | 그 에이전트 폴더가 없음 | 해당 파일 건너뜀 |
-
-갱신할 파일이 있으면 3단계로 간다. 모든 대상이 최신이면 그 사실을 알린다.
+`CURRENT`는 최신, `NOAPP`는 해당 앱의 지침 폴더가 없는 상태다. 둘 다 건너뛴다. `INVALID`가 나오면 원인을 보고하고 적용을 중단한다.
 
 ## 3. 사용자에게 묻는다
 
-`sh "$src/global/apply-global.sh" --diff`로 바뀔 내용을 파일별 한 줄로 요약하고, 전역 파일을 바꾼다는 사실과 경로를 밝혀 "적용 / 건너뛰기"를 묻는다.
+`MISSING`, `OLD`, `UNMARKED`가 있으면 `sh "$src/global/apply-global.sh" --diff`를 실행한다. 변경 내용과 경로를 요약하고 적용 여부를 묻는다.
 
 ## 4. 적용
 

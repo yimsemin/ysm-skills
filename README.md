@@ -38,6 +38,8 @@ ysm-skills 보고 베이스라인 갱신해줘
 ysm-skills 기준으로 이 컴퓨터의 작업 지침을 점검해줘.
 ```
 
+Windows에서 새 개발 환경을 준비하거나 공용 개발 도구를 바꿀 때는 [Windows 개발 환경 점검 가이드](docs/windows-machine-check.md)를 사용하세요.
+
 프로젝트 설정에는 Git과 `sh`가 필요합니다. Windows에서는 Git Bash를 쓰세요. GitHub 저장소 설정을 확인하거나 커밋 이메일을 GitHub `noreply` 주소로 설정하려면 [GitHub CLI](https://cli.github.com/)에 로그인하세요.
 
 ## 다른 작업에 쓰기
