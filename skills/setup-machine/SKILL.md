@@ -1,11 +1,11 @@
 ---
 name: setup-machine
-description: Check or update global instructions on this computer (Claude ~/.claude/CLAUDE.md, Codex ~/.codex/AGENTS.md). Compare with the latest instructions in ysm-skills on GitHub from any folder and apply with approval. 새 컴퓨터 전역 지침 설치, 전역 지침 점검·갱신·업데이트.
+description: Check or update global instructions on this computer (Claude ~/.claude/CLAUDE.md, Codex ~/.codex/AGENTS.md) against ysm-skills on GitHub and apply with approval. Audit Windows development tools against the global tool standard. 새 컴퓨터 전역 지침 설치, 전역 지침 점검·갱신, Windows 전역 개발 도구·의존성 점검.
 ---
 
 # setup-machine
 
-이 컴퓨터의 에이전트 전역 지침에서 `ysm-global` 구역을 점검하고, 승인받아 갱신한다.
+이 컴퓨터의 Windows 전역 개발 도구를 점검하거나 에이전트 전역 지침의 `ysm-global` 구역을 점검하고 승인받아 갱신한다.
 
 ## 1. 정본 받기
 
@@ -21,7 +21,9 @@ gh repo clone yimsemin/ysm-skills "$src" -- --depth 1 -q 2>/dev/null \
 
 ## 2. 점검
 
-Windows 개발 도구도 함께 점검해 달라는 요청이 있으면 정본의 `docs/windows-machine-check.md`를 읽고 별도로 점검한다.
+Windows 전역 개발 도구나 의존성 점검은 정본의 `docs/windows-machine-check.md` 기준으로 현재 상태와 차이, 조치 필요 여부를 보고한다. Node.js는 `mise`, Python은 `uv`가 실제로 선택하는지 확인한다. 설정 변경까지 요청받았으면 해당 가이드에 따라 승인된 범위를 적용하고 실제 명령을 다시 확인한다. 개발 도구만 요청받았으면 전역 지침과 별개로 결과를 보고한다.
+
+전역 지침 점검을 요청받았으면 다음을 실행한다.
 
 ```sh
 sh "$src/global/apply-global.sh" --check
