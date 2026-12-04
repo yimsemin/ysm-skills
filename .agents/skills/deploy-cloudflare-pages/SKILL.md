@@ -1,15 +1,15 @@
 ---
 name: deploy-cloudflare-pages
-description: Set up, audit or fix a project's Cloudflare Pages deployment (GitHub-connected, main for production, develop for previews, npm build to dist, custom domain) using the Cloudflare API with a standard that lives only in this repository. Use when the user asks to deploy to Cloudflare Pages, connect a repo to Pages, align Pages settings, or add a custom domain. 클라우드플레어 페이지 배포, 페이지 설정 맞추기, 커스텀 도메인 연결, 배포 설정 점검.
+description: Set up, audit or fix a project's Cloudflare Pages deployment (GitHub-connected, main for production, develop for previews, npm build to dist, custom domain) using the Cloudflare API with a standard that lives only in this repository. Use when the user asks to deploy to Cloudflare Pages, connect a repo to Pages, align Pages settings, or add a Pages custom domain. Not for migrating Pages to Workers. 클라우드플레어 Pages 배포·설정 점검·Pages 커스텀 도메인 연결.
 ---
 
 # deploy-cloudflare-pages
 
-프로젝트의 Cloudflare Pages 설정을 이 저장소의 표준에 맞춘다. 표준·API 절차·제약의 정본은 `docs/cloudflare-pages.md`이고 이 스킬에 다시 쓰지 않는다.
+프로젝트의 Cloudflare Pages 설정을 이 저장소의 표준에 맞춘다. 표준·API 절차·제약의 정본은 `docs/cloudflare-pages.md`이고 이 스킬에 다시 쓰지 않는다. Pages에서 Workers로 이전할 때는 [Workers 스킬](../../../skills/deploy-cloudflare-workers/SKILL.md)을 사용한다.
 
 ## 실행 위치
 
-**Cloudflare 배포와 관리는 이 저장소 폴더에서만 한다.** Cloudflare API 토큰이 이 저장소의 `.env`(또는 환경변수)에만 있기 때문이며, 이 스킬도 이 저장소에만 있다.
+**이 스킬의 Pages 배포와 관리는 이 저장소 폴더에서만 한다.** Cloudflare API 토큰이 이 저장소의 `.env`(또는 환경변수)에만 있기 때문이며, 이 스킬도 이 저장소에만 있다.
 
 사용자는 이 폴더에서 "(소유자/대상 저장소)를 Cloudflare Pages 배포해줘"라고 한다. 대상 저장소는 `gh api`로만 읽고, 코드 변경이 필요하면 직접 고치지 않는다(4단계). 이 스킬이나 표준 문서의 내용·링크를 대상 저장소의 `AGENTS.md`·`README.md`·베이스라인에 복사하지 않는다.
 

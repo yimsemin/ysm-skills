@@ -42,6 +42,16 @@ Windows에서 새 개발 환경을 준비하거나 공용 개발 도구를 바�
 
 프로젝트 설정에는 Git과 `sh`가 필요합니다. Windows에서는 Git Bash를 쓰세요. GitHub 저장소 설정을 확인하거나 커밋 이메일을 GitHub `noreply` 주소로 설정하려면 [GitHub CLI](https://cli.github.com/)에 로그인하세요.
 
+## Cloudflare Workers 작업
+
+Workers를 쓰기로 한 프로젝트에서 요청하세요. [Workers 스킬](skills/deploy-cloudflare-workers/SKILL.md)은 신규 배포, 기존 Worker 업데이트, Pages에서 Workers로 이전을 구분합니다.
+
+```text
+ysm-skills 기준으로 이 프로젝트를 Cloudflare Workers 미리보기에만 올려줘. 운영 주소는 바꾸지 마.
+```
+
+기존 Pages 운영을 유지할 때는 [Pages 배포 기준](docs/cloudflare-pages.md)을 참고하세요.
+
 ## 다른 작업에 쓰기
 
 README 작성, 문서 점검을 비롯한 스킬은 [로드맵](docs/roadmap.md)에서 확인하세요. 프로젝트 목적과 운영 방식을 정하려면 [프로젝트 운영 기준 가이드](docs/project-operating-guide.md)를 참고하세요.
