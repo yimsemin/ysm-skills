@@ -56,7 +56,7 @@ UI·사용자 문구·로컬 서버의 프로젝트별 기준은 항목마다 �
 | 기능 | 내용 | 적용 위치 또는 결과 | 사용 방법 |
 | --- | --- | --- | --- |
 | [Cloudflare Pages 배포](cloudflare-pages.md) | GitHub 저장소를 연결하고 프로덕션·미리보기 브랜치, 빌드·출력 경로, 도메인을 설정하고 검증한다. | Cloudflare의 Pages 프로젝트 설정 | `ysm-skills` 전용 [`deploy-cloudflare-pages`](../.agents/skills/deploy-cloudflare-pages/SKILL.md) |
-| [subProject Workers 운영](subproject-workers.md) | Workers로 별도 지정된 서비스만 격리 프리뷰, 경로 검증, 복구 절차를 수행한다. | subproject.kr의 승인된 서비스에 한정 | `ysm-skills` 전용 [`deploy-subproject-workers`](../.agents/skills/deploy-subproject-workers/SKILL.md) |
+| [Cloudflare Workers 운영](cloudflare-workers.md) | 격리 검증, 버전 승격, 운영 경로 확인과 복구를 수행한다. | Workers로 운영하기로 정한 서비스 | `ysm-skills` 전용 [`deploy-cloudflare-workers`](../.agents/skills/deploy-cloudflare-workers/SKILL.md) |
 | [여러 저장소 적용 상태 점검](../tools/check-projects.sh) | GitHub 기본 브랜치의 관리 파일을 확인한다. | 저장소별 상태와 기여 검사 미설치 여부 | [GitHub 저장소 점검](../baseline/project-standard.md#github-저장소-점검) |
 | [GitHub 저장소 전체 조사](../tools/audit-projects.sh) | 소유한 미보관 저장소의 관리 파일과 GitHub 병합·보안·브랜치 보호·기여 검사 설정을 함께 조회한다. 스크립트가 조치 권장과 결정 항목을 작성한다. | Git에서 제외되는 `.cache/`의 Markdown 리포트 | `ysm-skills`에서 `sh tools/audit-projects.sh` |
 | [기존 로컬 저장소 일괄 갱신](../tools/refresh-projects.sh) | 기존 관리 파일을 한 번에 갱신한다. | 갱신·최신 개수와 확인할 대상 | [일괄 갱신 절차](../baseline/project-standard.md#적용한-저장소-일괄-갱신) |
