@@ -15,7 +15,9 @@
 
 - 쓰기 권한자가 한 명일 때만 `<!-- ysm:direct-main -->`과 이유를 프로젝트 구역에 둔다. 이 선언은 `main` 직접 커밋·푸시를 허용한다. 커밋·PR 제목 언어는 프로젝트별 작성 권장 사항으로 둔다. 커밋 훅은 제목 유형과 길이를 검사한다.
 - 푸시한 작업 브랜치의 이력을 바꾸기로 했다면 `--force-with-lease`를 사용한다. 보호 브랜치·태그를 강제로 변경할 때는 팀이 정한 승인과 `YSM_ALLOW_FORCE=1`이 필요하다. 프로젝트의 전용 푸시 검사는 `.githooks/pre-push.local`에 두며 `noreply` 이메일 검사는 클론별로 선택한다.
-- `develop` 없이 PR을 병합할 때는 squash를 사용한다. `develop`을 쓰는 경우 [조건부 규칙](conditional-rules.md#develop-브랜치가-있는-프로젝트)을 따른다. GitHub Actions에서는 `pull_request_target`을 쓰지 않는다.
+- 작업 범위와 반영 대상이 승인되면 [전역 작업 지침](../global/agents.md#프로젝트에서-일할-때)에 따라 그 범위 안의 스테이징·커밋·푸시·PR·병합을 단계마다 다시 승인받지 않는다. 보호 규칙 변경·강제 변경·운영 배포·별도 릴리스는 각각의 승인 요건을 그대로 적용한다.
+- `develop`을 쓰지 않는 저장소는 PR을 `main`에 squash 병합한다. `develop`을 쓰는 저장소는 [조건부 규칙](conditional-rules.md#develop-브랜치가-있는-프로젝트)의 `develop` 검증과 `develop` → `main` 릴리스 경로를 따른다. GitHub Actions에서는 `pull_request_target`을 쓰지 않는다.
+- `develop`을 쓰더라도 기본 브랜치에서만 읽고 실행 동작에는 영향이 없는 설정은 운영 배포·별도 릴리스를 일으키지 않고 `develop`의 다른 변경을 포함하지 않는다고 확인한 경우, 해당 설정만 담은 PR로 기본 브랜치에 반영할 수 있다. Git 훅·필수 검사·승인은 유지하고, 필요한 `main` → `develop` 동기화는 저장소 규칙을 따른다.
 - 저장소 내부 작업 브랜치에는 `feat/`, `fix/`, `docs/`, `chore/`, `ci/`와 kebab-case를 권장한다. 포크 브랜치 이름은 기여 검사에 영향을 주지 않는다. 병합된 작업 브랜치의 자동 삭제 여부는 프로젝트에서 정하고 장기 브랜치는 보호한다.
 
 ## 기여 검사 적용
