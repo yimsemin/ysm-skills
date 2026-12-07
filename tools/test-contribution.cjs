@@ -103,6 +103,23 @@ test('applies the same title rules to releases and Dependabot security updates',
   await assert.rejects(check({ ...security, title: 'fix(deps): Generated with Claude' }), /AI 표식/);
 });
 
+test('exempts only the title length of same-repository PRs by verified Dependabot', async () => {
+  const bot = { user: { login: 'dependabot[bot]', id: 49699333, type: 'Bot' } };
+  const longTitle = `build(deps): Bump ${'dependency-'.repeat(6)}example`;
+  assert.ok(longTitle.length > 72);
+  await check({ ...bot, title: longTitle });
+  await assert.rejects(check({ title: longTitle }), /72자/);
+  await assert.rejects(check({ user: { login: 'dependabot[bot]', id: 1 }, title: longTitle }), /72자/);
+  await assert.rejects(check({ user: { login: 'other[bot]', id: 49699333 }, title: longTitle }), /72자/);
+  await assert.rejects(check({ ...bot, head: head('fork', { repo: { full_name: 'fork/fixture' } }), title: longTitle }), /72자/);
+  await assert.rejects(check({ ...bot, head: head('deleted', { repo: null }), title: longTitle }), /72자/);
+  await assert.rejects(check({ ...bot, title: longTitle + '.' }), /마침표/);
+  await assert.rejects(check({ ...bot, title: longTitle.replace('build(deps): ', '') }), /형식/);
+  await assert.rejects(check({ ...bot, title: 'build: Claude-session: ' + longTitle }), /AI 표식/);
+  await assert.rejects(check({ ...bot, title: longTitle, body: 'Generated with Claude' }), /PR 본문/);
+  await assert.rejects(check({ ...bot, title: longTitle }, [commit('fix: change\n\nGenerated-by: Gemini CLI')]), /커밋/);
+});
+
 test('does not pass a check for a superseded PR head', async () => {
   await assert.rejects(check({ head: head('fix/clean-name', { sha: 'b'.repeat(40) }) }), /PR이 변경/);
 });
