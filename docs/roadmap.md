@@ -16,6 +16,7 @@
 | 기능 | 내용 | 적용 위치 또는 결과 | 사용 방법 |
 | --- | --- | --- | --- |
 | 프로젝트 공통 설정 적용·점검 | 공통 설정을 처음 적용하거나 관리 파일을 갱신한다. | 대상 프로젝트의 로컬 설정과 요청한 GitHub 저장소 설정 | [`adopt-project`](../skills/adopt-project/SKILL.md) |
+| [포크 작업 규칙](../baseline/fork-standard.md) | 원본 지침과 파일을 유지하면서 원본 전송 금지, 원본 파일 수정 최소화 규칙을 더한다. 일반 베이스라인 적용은 포크에서 중단된다. | 포크의 `AGENTS.md` 위쪽 `ysm-fork` 구역과 로컬 Git·`gh` 설정 | `adopt-project` |
 | [프로젝트 공통 지침](../baseline/project-standard.md) | Git 협업과 보안 등 협업자가 공유할 최소 기준과 프로젝트별 설정 범위를 정한다. `AGENTS.md`가 없으면 [뼈대](../baseline/agents-skeleton.md)에서 만든다. | 프로젝트 `AGENTS.md`의 `ysm-baseline` 구역 | `adopt-project` |
 | [Git 훅](../baseline/managed/.githooks) | 로컬 커밋·푸시에서 AI 표식·트레일러 제거, 제목 형식, 비밀값, 보호 브랜치·태그 규칙을 검사한다. `noreply` 이메일은 설정한 클론에서 검사한다. | 프로젝트 `.githooks/`와 로컬 Git의 `core.hooksPath` | `adopt-project` |
 | [GitHub 기여 검사](../baseline/managed/.github/workflows/ysm-contribution.yml) | PR 제목 형식과 제목·본문·포함 커밋의 AI 표식·트레일러를 확인한다. 작성자와 봇 모두에 적용한다. | GitHub Actions의 `Contribution`과 PR이 필요한 보호 브랜치 | [기여 검사 적용](../baseline/project-standard.md#기여-검사-적용) |

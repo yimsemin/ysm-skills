@@ -15,6 +15,8 @@
 #   agents-block.md  AGENTS.md의 마커 구역. 통째로 교체하고 시작 마커에 rev(이 파일의 체크섬)를 기록한다.
 # 출력(한 줄에 하나): CREATED|SAME|UPDATED|DIFFERS|APPENDED|INFO <경로 또는 메시지>
 #   DIFFERS = 덮어쓰지 않았으니 호출한 쪽이 읽고 병합한다.
+# 포크(ysm-fork 구역이 있거나, 베이스라인 없이 upstream 원격이 있는 저장소)는 FORK를 출력하고
+# 아무것도 바꾸지 않은 채 종료 코드 1로 끝낸다. 기준은 fork-standard.md를 따른다.
 set -eu
 
 dry=0
@@ -53,6 +55,11 @@ if [ "$refresh" = 1 ] && [ -L "$agents" ]; then
   exit 1
 fi
 markers="$(marker_bounds "$agents" ysm-baseline)" || exit 2
+if grep -qs '^<!-- ysm-fork:start -->' "$agents" ||
+  { [ -z "$markers" ] && [ -e "$target/.git" ] && git -C "$target" config --get remote.upstream.url >/dev/null; }; then
+  echo "FORK 포크에는 베이스라인을 적용하지 않는다. 포크 적용 표준(baseline/fork-standard.md)을 따른다"
+  exit 1
+fi
 workflow='.github/workflows/ysm-contribution.yml'
 managed_files="$(list managed)"
 if [ "$with_contribution" = 0 ] && [ ! -e "$target/$workflow" ] && [ ! -L "$target/$workflow" ]; then

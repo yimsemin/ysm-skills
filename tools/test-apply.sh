@@ -91,6 +91,21 @@ expect 1 "일괄 갱신에서 전용 파일이 있는 저장소는 검토로 분
 expect 0 "일괄 갱신에서도 전용 PR 양식 보존" grep -Fx '# Project PR template' "$project/.github/pull_request_template.md"
 expect 0 "일괄 갱신은 Git 설정이 다른 클론의 관리 파일만 확인" baseline --refresh --dry-run "$tmp/clone"
 
+git init -q "$tmp/fork"
+git -C "$tmp/fork" remote add upstream https://example.invalid/original.git
+expect 1 "upstream 원격이 있는 첫 적용은 중단" baseline "$tmp/fork"
+expect 0 "포크 중단 사유 표시" grep -q '^FORK ' "$tmp/out"
+expect 1 "포크에 파일을 만들지 않음" test -e "$tmp/fork/AGENTS.md"
+git -C "$tmp/fork" remote remove upstream
+printf '%s
+' '<!-- ysm-fork:start -->' '<!-- ysm-fork:end -->' > "$tmp/fork/AGENTS.md"
+cp "$tmp/fork/AGENTS.md" "$tmp/fork-agents"
+expect 1 "포크 구역이 있으면 원격 없이도 중단" baseline "$tmp/fork"
+expect 0 "포크의 AGENTS.md 보존" cmp "$tmp/fork-agents" "$tmp/fork/AGENTS.md"
+git -C "$tmp/clone" remote add upstream https://example.invalid/original.git
+expect 0 "이미 적용한 저장소는 upstream 원격이 있어도 점검" baseline --refresh --dry-run "$tmp/clone"
+git -C "$tmp/clone" remote remove upstream
+
 mkdir -p "$tmp/source/tools" "$tmp/failing-git"
 cp -R "$root/baseline" "$tmp/source/baseline"
 cp "$root/tools/marker-block.sh" "$root/tools/refresh-projects.sh" "$tmp/source/tools/"

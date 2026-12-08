@@ -24,6 +24,14 @@ ysm-skills 보고 베이스라인 갱신해줘
 
 처음 적용하는 기존 프로젝트는 “베이스라인을 처음 적용해줘”라고 요청하세요. [일괄 갱신](baseline/project-standard.md#적용한-저장소-일괄-갱신) · [첫 적용](baseline/project-standard.md#기존-프로젝트-이관)
 
+### 포크한 저장소 설정
+
+남의 저장소를 포크한 폴더에서 요청하세요. 원본 지침과 파일은 유지하고, 원본에 아무것도 보내지 않는 규칙을 `AGENTS.md` 위쪽에 더합니다. [포크 적용 표준](baseline/fork-standard.md)
+
+```text
+ysm-skills 기준으로 이 포크의 작업 규칙을 설정해줘.
+```
+
 ### 내 GitHub 저장소 전체 조사
 
 `ysm-skills` 폴더에서 “내 GitHub 저장소의 ysm-skills 적용 상태를 전체 조사해줘”라고 요청하거나 `sh tools/audit-projects.sh`를 실행하세요. 로그인한 계정이 소유한 미보관 저장소의 기본 브랜치 관리 파일과 GitHub 병합·보안·브랜치 보호·기여 검사 설정을 조회합니다. `소유자/저장소`를 지정하면 그 저장소만 조사합니다.

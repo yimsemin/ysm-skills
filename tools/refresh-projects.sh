@@ -2,7 +2,7 @@
 # 정본 한 벌로 지정한 로컬 저장소의 관리 파일을 확인한다.
 # 사용: refresh-projects.sh [--update | --apply --source-commit <미리 본 정본 커밋>] <폴더>...
 # 기본은 미리보기다. --update는 한 실행에서 정본을 고정하고 안전한 갱신과 검증을 마친다.
-# 종료 코드: 0 완료 | 1 첫 적용 또는 충돌로 보류 | 2 조회·실행·검증 오류
+# 종료 코드: 0 완료 | 1 첫 적용·충돌·포크로 보류 | 2 조회·실행·검증 오류
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
 mode=preview
@@ -64,6 +64,7 @@ for project do
     fi
   else
     case "$report" in
+      FORK\ *) state=FORK; report="${report#FORK }"; code=1 ;;
       UNKNOWN\ *) state=NONE; report="${report#UNKNOWN }"; code=1 ;;
       REVIEW\ *) state=REVIEW; report="${report#REVIEW }"; code=1 ;;
       INVALID\ *) state=REVIEW; report="${report#INVALID }"; code=1 ;;

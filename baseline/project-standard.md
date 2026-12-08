@@ -1,6 +1,6 @@
 # 프로젝트 적용 표준
 
-이 표준은 프로젝트에서 함께 지켜야 할 기준과 저장소 설정의 원본이다. 개인의 작업·보고 방식은 각 기기의 전역 지침에서 관리한다. 적용은 [`adopt-project`](../skills/adopt-project/SKILL.md), 프로젝트별 기준 작성은 [프로젝트 운영 기준 가이드](../docs/project-operating-guide.md)를 따른다.
+이 표준은 프로젝트에서 함께 지켜야 할 기준과 저장소 설정의 원본이다. 개인의 작업·보고 방식은 각 기기의 전역 지침에서 관리한다. 적용은 [`adopt-project`](../skills/adopt-project/SKILL.md), 프로젝트별 기준 작성은 [프로젝트 운영 기준 가이드](../docs/project-operating-guide.md)를 따른다. 남의 저장소를 포크한 곳에는 [포크 적용 표준](fork-standard.md)을 대신 쓴다.
 
 | 구분 | 적용 기준 |
 | --- | --- |
