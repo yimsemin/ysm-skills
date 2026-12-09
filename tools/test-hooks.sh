@@ -109,6 +109,10 @@ git reset -q --hard
 git merge -q --ff-only feat/x
 expect 1 "main 직접 푸시 차단" git push -q origin main
 git reset -q --hard origin/main
+git remote rename origin upstream-tmp
+expect 0 "origin이 없으면 main 커밋 허용" c 7o "chore: draft without origin"
+git reset -q --hard HEAD~1
+git remote rename upstream-tmp origin
 printf '<!-- ysm:direct-main -->\n' >> AGENTS.md
 expect 0 "direct-main 선언 시 main 커밋 허용" c 8 "chore: declare direct main"
 expect 0 "direct-main 선언 시 main 푸시 허용" git push -q origin main
