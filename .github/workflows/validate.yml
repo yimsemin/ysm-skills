@@ -9,7 +9,34 @@ permissions:
   contents: read
 
 jobs:
+  common:
+    runs-on: ubuntu-latest
+    outputs:
+      cross_platform: ${{ steps.scope.outputs.cross_platform }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          cross_platform=true
+          if [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] &&
+             git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null &&
+             git diff --quiet --no-renames "$BASE" HEAD -- . \
+               ':(exclude,literal)README.md' \
+               ':(exclude,glob)docs/**/*.md' \
+               ':(exclude,glob)skills/**/SKILL.md'; then
+            cross_platform=false
+          fi
+          echo "cross_platform=$cross_platform" >> "$GITHUB_OUTPUT"
+      - run: sh tools/validate.sh
+      - run: node tools/test-contribution.cjs
+
   validate:
+    needs: common
+    if: needs.common.outputs.cross_platform != 'false'
     strategy:
       fail-fast: false
       matrix:
@@ -20,7 +47,5 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
-      - run: sh tools/validate.sh
       - run: sh tools/test-hooks.sh
-      - run: node tools/test-contribution.cjs
       - run: sh tools/test-apply.sh
