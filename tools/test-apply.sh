@@ -31,7 +31,7 @@ protect() { env PATH="$tmp/bin:$PATH" sh "$root/baseline/repo-settings.sh" --app
 
 project="$tmp/project"
 mkdir "$project"
-baseline --with-contribution "$project" >/dev/null
+baseline "$project" >/dev/null
 git -C "$project" add .
 git -C "$project" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm "chore: initialize fixture"
 git clone -q "$project" "$tmp/clone"
@@ -68,12 +68,18 @@ mkdir "$tmp/local only"
 expect 0 "기여 워크플로 없이 로컬 베이스라인 적용" baseline "$tmp/local only"
 expect 1 "기본 적용에서 기여 워크플로를 만들지 않음" test -e "$tmp/local only/.github/workflows/ysm-contribution.yml"
 expect 0 "로컬 범위는 기여 워크플로 없이 CURRENT" baseline --check "$tmp/local only"
-expect 1 "협업 범위 점검은 빠진 기여 워크플로를 감지" baseline --check --with-contribution "$tmp/local only"
-git -C "$project" rm -q .github/workflows/ysm-contribution.yml
-expect 1 "삭제 대기 중인 기존 기여 워크플로 감지" baseline --check "$project"
-expect 1 "일괄 갱신에서 기존 기여 워크플로 삭제 보존" baseline --refresh "$project"
-expect 1 "삭제 대기 중인 워크플로를 다시 만들지 않음" test -e "$project/.github/workflows/ysm-contribution.yml"
-git -C "$project" restore --source=HEAD --staged --worktree .github/workflows/ysm-contribution.yml
+workflow=.github/workflows/ysm-contribution.yml
+mkdir -p "$project/.github/workflows"
+cp "$root/$workflow" "$project/$workflow"
+git -C "$project" add -- "$workflow"
+git -C "$project" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm "ci: add optional project workflow"
+expect 0 "기존 워크플로가 있어도 일괄 갱신은 최신으로 판정" baseline --refresh "$project"
+expect 0 "일괄 갱신은 기존 워크플로를 보존" cmp "$root/$workflow" "$project/$workflow"
+git -C "$project" rm -q -- "$workflow"
+expect 0 "의도적으로 제거한 검사도 베이스라인 최신" baseline --check "$project"
+expect 0 "일괄 갱신이 제거한 검사를 재설치하지 않음" baseline --refresh "$project"
+expect 1 "삭제한 검사 파일이 여전히 없음" test -e "$project/$workflow"
+git -C "$project" restore --source=HEAD --staged --worktree -- "$workflow"
 
 printf '%s\n' '#!/bin/sh' '# Project-specific check' > "$project/.githooks/pre-commit"
 printf '%s\n' '# Project PR template' > "$project/.github/pull_request_template.md"
@@ -215,7 +221,6 @@ expect 1 "기본 적용도 설정 파일을 만들지 않음" test -e "$settings
 
 mkdir "$tmp/bin"
 export FIXTURE_DIR="$tmp"
-export FIXTURE_WORKFLOW_HASH="$(git hash-object "$root/baseline/managed/.github/workflows/ysm-contribution.yml")"
 cat > "$tmp/bin/gh" <<'SH'
 #!/bin/sh
 case "$*" in
@@ -223,12 +228,8 @@ case "$*" in
   'api --paginate user/repos?'*) jq -nr '[{full_name:"example/fixture", archived:false}, {full_name:"example/archived", archived:true}] | '"$5" ;;
   'api repos/example/fixture/branches/develop') echo 'gh: Branch not found (HTTP 404)' >&2; exit 1 ;;
   'api repos/example/fixture/git/trees/HEAD?recursive=1 --jq '*)
-    if [ "${FIXTURE_REMOTE_WORKFLOW:-0}" = 1 ]; then
-      cat "$FIXTURE_DIR/tree"
-    else
-      sed '/\.github\/workflows\/ysm-contribution\.yml$/d' "$FIXTURE_DIR/tree"
-    fi
-    ;;
+    case "$4" in *ysm-contribution*) exit 1 ;; esac
+    cat "$FIXTURE_DIR/tree" ;;
   'api -H Accept: application/vnd.github.raw repos/example/fixture/contents/AGENTS.md')
     if [ "${FIXTURE_DIRECT:-0}" = 1 ]; then echo '<!-- ysm:direct-main -->'
     else cat "$FIXTURE_DIR/remote-agents"; fi
@@ -243,27 +244,6 @@ case "$*" in
     exit 0 ;;
   'api repos/example/fixture/actions/permissions/fork-pr-contributor-approval --jq .approval_policy') echo "$FIXTURE_FORK_POLICY" ;;
   'api -X PUT repos/example/fixture/actions/permissions/fork-pr-contributor-approval -f '*) printf '%s\n' "$6" > "$FIXTURE_DIR/fork-policy" ;;
-  'api repos/example/fixture/contents/.github/workflows/ysm-contribution.yml --jq .sha')
-    [ "${FIXTURE_WORKFLOW_MISSING:-0}" = 0 ] && echo "$FIXTURE_WORKFLOW_HASH"
-    ;;
-  'api repos/example/fixture/actions/workflows/ysm-contribution.yml --jq .state') echo active ;;
-  'api repos/example/fixture/actions/workflows/ysm-contribution.yml/runs?'*)
-    [ "${FIXTURE_WORKFLOW_NO_RUN:-0}" != 1 ] || exit 0
-    jq -nr "now | todateiso8601 as \$today | {workflow_runs: [{id: 12, run_attempt: 2, html_url: \"https://example.invalid/runs/12\", updated_at: \$today}]} | $4"
-    ;;
-  'api repos/example/fixture/actions/runs/12/attempts/2/jobs --jq '*)
-    jq -nr --arg age "${FIXTURE_JOB_AGE:-0}" --arg sha "$FIXTURE_WORKFLOW_SHA" "
-      {jobs: [{name: \"ysm-contribution-policy\", conclusion: \"success\", completed_at: ((now - (\$age | tonumber)) | todateiso8601),
-        check_run_url: \"https://api.example.invalid/check-runs/123\",
-        steps: [{name: (\"Check contribution metadata (\" + \$sha + \")\"), conclusion: \"success\"}]}]} | $4"
-    ;;
-  "api repos/example/fixture/contents/.github/workflows/ysm-contribution.yml?ref=$FIXTURE_WORKFLOW_SHA --jq .sha")
-    if [ "${FIXTURE_WRONG_DEFINITION:-0}" = 1 ]; then echo bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-    else echo "$FIXTURE_WORKFLOW_HASH"; fi
-    ;;
-  'api repos/example/fixture/check-runs/123 --jq '*)
-    printf '%s\n' '{"name":"ysm-contribution-policy","conclusion":"success","app":{"slug":"github-actions","id":15368,"node_id":"A_fixture"}}' | jq -r "$4"
-    ;;
   'api repos/example/fixture/branches/main/protection --jq '*)
     [ "${FIXTURE_PROTECTION_ERROR:-0}" = 0 ] || exit 1
     jq -r "$4" "$FIXTURE_DIR/protection.json"
@@ -271,46 +251,10 @@ case "$*" in
   'api --paginate repos/example/fixture/rules/branches/main?'*)
     if [ "${FIXTURE_RULESETS:-0}" = 1 ]; then echo required_status_checks; fi ;;
   'api -X PUT repos/example/fixture/branches/main/protection --input -') cat > "$FIXTURE_DIR/payload" ;;
-  'api -X PATCH repos/example/fixture/branches/main/protection/required_status_checks --input -')
-    if jq -e '.required_status_checks == null' "$FIXTURE_DIR/protection.json" >/dev/null; then
-      echo 'gh: Required status checks not enabled (HTTP 404)' >&2
-      exit 1
-    fi
-    cat > "$FIXTURE_DIR/checks"
-    ;;
-  'api graphql -f owner=example -f name=fixture -f ref=refs/heads/main -f query='*)
-    jq -r --arg pattern "${FIXTURE_RULE_PATTERN:-main}" '
-      {data: {repository: {ref: {branchProtectionRule: {
-        id: "BPR_fixture", pattern: $pattern, requiresStatusChecks: (.required_status_checks != null)
-      }}}}}
-    ' "$FIXTURE_DIR/protection.json" | jq -r "${12}"
-    ;;
-  'api graphql -f rule=BPR_fixture -f app=A_fixture -f query='*)
-    mutation="$(printf '%s' "$8" | tr -d '[:space:]')"
-    expected="$(tr -d '[:space:]' <<'GRAPHQL'
-query=mutation($rule: ID!, $app: ID!) {
-  updateBranchProtectionRule(input: {
-    branchProtectionRuleId: $rule
-    requiresStatusChecks: true
-    requiresStrictStatusChecks: false
-    requiredStatusChecks: [{context: "ysm-contribution-policy", appId: $app}]
-  }) { branchProtectionRule { id } }
-}
-GRAPHQL
-)"
-    [ "$mutation" = "$expected" ] || exit 1
-    printf '%s\n' "$mutation" >> "$FIXTURE_DIR/mutations"
-    jq '.required_status_checks = {
-      strict: false, checks: [{context: "ysm-contribution-policy", app_id: 15368}]
-    }' "$FIXTURE_DIR/protection.json" > "$FIXTURE_DIR/updated-protection.json"
-    mv "$FIXTURE_DIR/updated-protection.json" "$FIXTURE_DIR/protection.json"
-    echo '{"data":{"updateBranchProtectionRule":{"branchProtectionRule":{"id":"BPR_fixture"}}}}'
-    ;;
   *) echo "unexpected gh call" >&2; exit 1 ;;
 esac
 SH
 chmod +x "$tmp/bin/gh"
-export FIXTURE_WORKFLOW_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 {
   printf 'false\n100644\tfixture\tAGENTS.md\n'
   git -C "$root" ls-files baseline/managed | while IFS= read -r file; do
@@ -326,10 +270,7 @@ export FIXTURE_WORKFLOW_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 } > "$tmp/remote-agents"
 remote_check() { env GITHUB_ACTIONS= PATH="$tmp/bin:$PATH" sh "$root/tools/check-projects.sh" example/fixture; }
 expect 0 "기여 검사 없이도 관리 파일 상태 점검" remote_check
-expect 0 "최신 관리 파일과 기여 검사 미설치를 함께 표시" grep -Fx 'CURRENT example/fixture (기여 검사 미설치)' "$tmp/out"
-export FIXTURE_REMOTE_WORKFLOW=1
-expect 0 "설치된 기여 검사 파일도 최신으로 확인" remote_check
-expect 0 "설치된 기여 검사에 미설치 안내를 표시하지 않음" grep -Fx 'CURRENT example/fixture' "$tmp/out"
+expect 0 "미설치 경고 없이 최신 상태 표시" grep -Fx 'CURRENT example/fixture' "$tmp/out"
 
 cat > "$tmp/protection.json" <<'JSON'
 {
@@ -338,8 +279,8 @@ cat > "$tmp/protection.json" <<'JSON'
   "allow_deletions": {"enabled": false},
   "required_status_checks": {
     "strict": true,
-    "contexts": ["ci", "lint", "legacy"],
-    "checks": [{"context": "ci", "app_id": 42}, {"context": "lint", "app_id": null}]
+    "contexts": ["ci", "lint", "legacy", "ysm-contribution-policy"],
+    "checks": [{"context": "ci", "app_id": 42}, {"context": "lint", "app_id": null}, {"context": "ysm-contribution-policy", "app_id": 15368}]
   },
   "required_pull_request_reviews": {"required_approving_review_count": 1, "require_code_owner_reviews": true},
   "restrictions": {"users": [{"login": "fixture"}], "teams": [], "apps": []},
@@ -355,14 +296,14 @@ expect 1 "보호 조회 실패 시 브랜치 보호 PUT 없음" test -e "$tmp/pa
 export FIXTURE_PROTECTION_ERROR=0
 expect 0 "현재 설정을 읽은 뒤 브랜치 보호를 갱신" protect
 expect 0 "브랜치 보호에서 다른 항목만 이름과 함께 표시" sh -c '
-  [ "$(grep -F "DIFFERS main 보호" "$1")" = "DIFFERS main 보호 — 관리자에게도 규칙 적용: 꺼짐 → 켜짐
-DIFFERS main 보호 — 기여 검사 연결: 꺼짐 → 켜짐" ]
+  [ "$(grep -F "DIFFERS main 보호" "$1")" = "DIFFERS main 보호 — 관리자에게도 규칙 적용: 꺼짐 → 켜짐" ]
 ' sh "$tmp/out"
-expect 0 "기여 검사 App 지정, 기존 검사·PR 리뷰·푸시 제한 보존" jq -e '
+expect 0 "기존 기여 검사와 기술 검사·PR 리뷰·푸시 제한 보존" jq -e '
   .enforce_admins and .required_status_checks.strict
+  and (.required_status_checks.contexts == ["ci", "lint", "legacy", "ysm-contribution-policy"])
   and (.required_status_checks.checks == [
     {context: "ci", app_id: 42}, {context: "lint", app_id: -1},
-    {context: "legacy", app_id: -1}, {context: "ysm-contribution-policy", app_id: 15368}
+    {context: "ysm-contribution-policy", app_id: 15368}
   ])
   and (.required_pull_request_reviews.required_approving_review_count == 1)
   and .required_pull_request_reviews.require_code_owner_reviews
@@ -382,63 +323,11 @@ expect 0 "독립 승인 없이 PR과 기여 검사 설정 보존" jq -e '
 mv "$tmp/team-protection.json" "$tmp/protection.json"
 export FIXTURE_SOLO=0
 
-export FIXTURE_WORKFLOW_MISSING=0 FIXTURE_WORKFLOW_NO_RUN=1 FIXTURE_DIRECT=1
-expect 0 "main 직행 저장소는 워크플로가 활성화되어 있으면 첫 PR을 요구하지 않음" protect
-expect 0 "main 직행 설정에는 PR 필수 검사를 추가하지 않음" jq -e '
-  .required_pull_request_reviews == null
-  and all(.required_status_checks.checks[]; .context != "ysm-contribution-policy")
-' "$tmp/payload"
-
-export FIXTURE_DIRECT=0
-rm "$tmp/payload"
-expect 1 "첫 성공 전에는 기여 검사 등록 보류" protect --only contribution
-expect 1 "첫 성공 전에는 필수 검사 PATCH 없음" test -e "$tmp/checks"
-export FIXTURE_WORKFLOW_MISSING=1
-expect 0 "워크플로와 별도로 브랜치 보호 적용" protect --only protection
-expect 0 "브랜치 보호에서 기존 필수 검사 보존" jq -e '
-  .enforce_admins and (.required_status_checks.contexts == ["ci", "lint", "legacy"])
-  and (.required_pull_request_reviews.required_approving_review_count == 1)
-' "$tmp/payload"
-
-rm "$tmp/payload"
-export FIXTURE_WORKFLOW_MISSING=0 FIXTURE_WORKFLOW_NO_RUN=0
-export FIXTURE_WRONG_DEFINITION=1
-expect 1 "이전 정의의 성공으로 필수 검사 등록 안 함" protect --only contribution
-expect 1 "이전 정의일 때 필수 검사 PATCH 없음" test -e "$tmp/checks"
-export FIXTURE_WRONG_DEFINITION=0 FIXTURE_JOB_AGE=604810
-expect 1 "7일이 지난 성공으로 필수 검사 등록 안 함" protect --only contribution
-expect 1 "오래된 성공일 때 필수 검사 PATCH 없음" test -e "$tmp/checks"
-export FIXTURE_JOB_AGE=0
-expect 0 "기여 검사만 별도로 등록" protect --only contribution
-expect 0 "등록 근거로 확인된 실행 URL 표시" grep -F 'https://example.invalid/runs/12' "$tmp/out"
-expect 1 "기여 검사만 등록할 때 브랜치 보호 PUT 없음" test -e "$tmp/payload"
-expect 0 "기여 검사 등록 시 기존 상태 검사 보존" jq -e '
-  .strict and (.checks == [
-    {context: "ci", app_id: 42}, {context: "lint", app_id: -1},
-    {context: "legacy", app_id: -1}, {context: "ysm-contribution-policy", app_id: 15368}
-  ])
-' "$tmp/checks"
-expect 1 "기존 상태 검사 갱신 시 GraphQL 변경 없음" test -e "$tmp/mutations"
-rm "$tmp/checks"
-
-jq '.enforce_admins.enabled = true | .required_status_checks = null' "$tmp/protection.json" > "$tmp/before-first-registration.json"
-cp "$tmp/before-first-registration.json" "$tmp/protection.json"
-export FIXTURE_RULE_PATTERN='*'
-expect 1 "다른 브랜치에도 적용될 수 있는 보호 규칙은 변경하지 않음" protect --only contribution
-expect 1 "브랜치 전용 규칙을 확인하지 못하면 GraphQL 변경 없음" test -e "$tmp/mutations"
-unset FIXTURE_RULE_PATTERN
-expect 0 "필수 상태 검사가 꺼진 브랜치에 기여 검사 최초 등록" protect --only contribution
-expect 0 "기여 검사 최초 등록 결과 표시" grep -Fx 'SET main 기여 검사' "$tmp/out"
-expect 0 "최초 등록 시 앱 연결과 기존 보호 설정 보존" jq -e --slurpfile before "$tmp/before-first-registration.json" '
-  . == ($before[0] | .required_status_checks = {
-    strict: false, checks: [{context: "ysm-contribution-policy", app_id: 15368}]
-  })
-' "$tmp/protection.json"
-expect 1 "최초 등록 시 브랜치 보호 PUT 없음" test -e "$tmp/payload"
-expect 0 "이미 연결된 기여 검사는 그대로 유지" protect --only contribution
-expect 0 "재실행 시 기여 검사가 연결되어 있음을 표시" grep -Fx 'SAME main 기여 검사' "$tmp/out"
-expect 1 "재실행 시 필수 상태 검사 PATCH 없음" test -e "$tmp/checks"
-expect 0 "최초 등록과 재실행에서 GraphQL 변경은 한 번만 호출" awk 'END { exit (NR != 1) }' "$tmp/mutations"
+jq '.required_status_checks = null' "$tmp/protection.json" > "$tmp/no-required-checks.json"
+mv "$tmp/no-required-checks.json" "$tmp/protection.json"
+cp "$tmp/protection.json" "$tmp/no-check-protection.json"
+expect 0 "필수 검사가 없어도 브랜치 보호만 적용" protect
+expect 0 "기여 검사나 다른 상태 검사를 자동으로 추가하지 않음" jq -e '.enforce_admins and .required_status_checks == null' "$tmp/payload"
 
 export FIXTURE_VISIBILITY=public FIXTURE_FORK_POLICY=all_external_contributors
 expect 0 "기존의 더 엄격한 포크 승인 유지" protect --only security
@@ -466,7 +355,7 @@ git -C "$audit_source" -c user.name=Fixture -c user.email=fixture@example.invali
 } > "$tmp/remote-agents"
 {
   printf 'false\n100644\t%s\tAGENTS.md\n' "$(git hash-object "$tmp/remote-agents")"
-  for rel in .githooks/commit-msg .githooks/pre-commit .githooks/pre-push .github/pull_request_template.md .github/workflows/ysm-contribution.yml; do
+  for rel in .githooks/commit-msg .githooks/pre-commit .githooks/pre-push .github/pull_request_template.md; do
     case "$rel" in .githooks/commit-msg|.githooks/pre-push) mode=100755 ;; *) mode=100644 ;; esac
     printf '%s\t%s\t%s\n' "$mode" "$(git hash-object "$root/baseline/managed/$rel")" "$rel"
   done
@@ -475,9 +364,8 @@ audit_projects() (
   unset GITHUB_ACTIONS
   PATH="$tmp/bin:$PATH" sh "$audit_source/tools/audit-projects.sh" "$@"
 )
-export FIXTURE_FORK_POLICY=first_time_contributors FIXTURE_ALERTS_ERROR=1 FIXTURE_REMOTE_WORKFLOW=1
-cp "$tmp/before-first-registration.json" "$tmp/protection.json"
-rm "$tmp/mutations"
+export FIXTURE_FORK_POLICY=first_time_contributors FIXTURE_ALERTS_ERROR=1
+cp "$tmp/no-check-protection.json" "$tmp/protection.json"
 rm -f "$tmp/checks" "$tmp/fork-policy" "$tmp/payload"
 expect 2 "전체 조사는 보안 알림 조회 실패를 반환하면서 리포트를 남김" audit_projects
 cp "$tmp/out" "$tmp/audit-output"
@@ -489,7 +377,7 @@ expect 0 "저장소별 조치·결정 건수를 표에 표시" grep -Fx '| `exam
 expect 0 "표 아래에 저장소별 상세와 점검 근거 제공" grep -F '<summary>example/fixture</summary>' "$audit_report"
 expect 0 "실행 권한 누락을 최소 기준 미달로 표시" grep -Fx -- '- 최소 기준 미달 1개' "$audit_report"
 expect 0 "훅 내용이 같아도 실행 권한을 조치로 안내" grep -F '파일 모드 100644 → 100755' "$audit_report"
-expect 0 "성공 기록이 있는 기여 검사의 필수 연결을 안내" grep -F '성공한 기록이 있는 ysm-contribution-policy를 필수 검사로 연결' "$audit_report"
+expect 1 "기여 검사 필수 연결을 새로 안내하지 않음" grep -F 'ysm-contribution-policy' "$audit_report"
 expect 0 "보안 알림 조회 실패는 재조회로 안내" grep -F 'Dependabot 보안 알림 상태를 다시 조회' "$audit_report"
 expect 1 "조회 실패를 보안 기능 꺼짐으로 보고하지 않음" grep -F 'Dependabot 보안 알림을 켭니다.' "$audit_report"
 expect 1 "전체 조사에서 브랜치 보호 PUT 없음" test -e "$tmp/payload"
@@ -500,7 +388,6 @@ export FIXTURE_ALERTS_ERROR=0 FIXTURE_RULESETS=1
 expect 0 "차이는 있어도 전체 조회는 정상 완료" audit_projects example/fixture
 audit_report="$(sed -n 's/^리포트 //p' "$tmp/out")"
 expect 0 "활성 Rulesets는 실제 보호 정책 검토로 안내" grep -F '활성 Rulesets와 기존 브랜치 보호를 함께 검토' "$audit_report"
-expect 1 "Rulesets가 있으면 기존 브랜치 보호만 보고 필수 검사 누락으로 판단하지 않음" grep -F '성공한 기록이 있는 ysm-contribution-policy를 필수 검사로 연결' "$audit_report"
 
 audit_files() (
   unset GITHUB_ACTIONS
@@ -510,14 +397,13 @@ audit_files() (
 awk -F '\t' 'BEGIN {OFS="\t"}
   $3 == ".githooks/pre-commit" {$1 = "100755"}
   $3 == ".github/pull_request_template.md" {$2 = "a79e5bb08dc17f86baf36192e5bec1090b9f3669"}
-  $3 == ".github/workflows/ysm-contribution.yml" {$2 = "b5dceca3e4496e03f2ad256b93343ac1d9508035"}
   {print}' "$tmp/tree" > "$tmp/updated-tree"
 mv "$tmp/updated-tree" "$tmp/tree"
 expect 1 "파일 내용 차이를 상세 근거에 남김" audit_files
 cp "$tmp/out" "$tmp/audit-file-output"
 expect 0 "알려진 이전 템플릿을 상세 근거에 표시" grep -F 'pull_request_template.md 이전 배포본 사용' "$tmp/audit-file-output"
 expect 1 "내용 차이만으로 조치나 결정 항목을 만들지 않음" grep -Eq '^AUDIT[[:space:]]+(act|decide)' "$tmp/audit-file-output"
-expect 0 "이전 템플릿과 워크플로도 최소 기준 충족" grep -Eq 'baseline[[:space:]]+example/fixture[[:space:]]+met$' "$tmp/audit-file-output"
+expect 0 "이전 템플릿도 최소 기준 충족" grep -Eq 'baseline[[:space:]]+example/fixture[[:space:]]+met$' "$tmp/audit-file-output"
 awk -F '\t' 'BEGIN {OFS="\t"} $3 == ".githooks/pre-push" {$2 = "8e05c25b949e9d010743ba8735fcbe1943caafb7"} {print}' "$tmp/tree" > "$tmp/updated-tree"
 mv "$tmp/updated-tree" "$tmp/tree"
 expect 1 "최소 기준에 미달한 이전 훅 감지" audit_files

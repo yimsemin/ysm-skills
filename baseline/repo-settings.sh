@@ -1,12 +1,12 @@
 #!/bin/sh
 # 저장소의 GitHub 병합 설정과 브랜치 보호를 베이스라인 표준과 비교한다. --apply일 때만 바꾼다.
-# 사용: repo-settings.sh [--apply | --audit] [--only merge|security|protection|contribution]
+# 사용: repo-settings.sh [--apply | --audit] [--only merge|security|protection]
 #                      [--fork-approval first_time_contributors|all_external_contributors] [소유자/저장소]   (생략하면 현재 폴더의 원격 저장소)
 # 표준:
 #   병합 방식  squash 허용(커밋 메시지는 PR 제목+본문), rebase 금지, merge commit은 develop이 있을 때만 허용
 #   보호 브랜치  기본 브랜치와 존재하는 main·develop: PR 필수, 관리자 포함, force push·삭제 금지
 #               AGENTS.md에 `<!-- ysm:direct-main -->`가 있으면 main의 PR 필수는 빼고 나머지는 같다
-#               기존 필수 상태 확인을 보존하고, PR 필수 브랜치에 기여 검사 결과를 연결한다
+#               기존 필수 상태 검사를 보존한다
 #   쓰기 권한자  정확히 한 명일 때만 `ysm:direct-main`이 유효하다. 조회 실패 시 예외가 선언된 main은 변경하지 않는다
 #   기본 브랜치  main(다르면 INFO만. 바꾸기 전에 main에 필요한 파일이 있는지 사람이 확인한다)
 #   보안  Dependabot 보안 알림 켬. 활성 저장소(보관 안 됨, 1년 안에 푸시)는 보안 업데이트도 켬
@@ -24,8 +24,8 @@ while [ "$#" -gt 0 ]; do
     --apply) apply=1; shift ;;
     --audit) audit=1; shift ;;
     --only)
-      case "${2:-}" in merge|security|protection|contribution) only="$2" ;;
-        *) echo "--only에는 merge, security, protection, contribution 중 하나를 입력한다" >&2; exit 2 ;;
+      case "${2:-}" in merge|security|protection) only="$2" ;;
+        *) echo "--only에는 merge, security, protection 중 하나를 입력한다" >&2; exit 2 ;;
       esac
       shift 2 ;;
     --fork-approval)
@@ -211,75 +211,6 @@ protection_difference() {
   printf 'DIFFERS %s 보호 — %s: %s\n' "$1" "$2" "$change"
 }
 
-# 먼저 워크플로가 실제 PR에서 성공해야 GitHub Actions를 검사 결과의 출처로 지정할 수 있다.
-policy_app=0
-policy_app_node=
-policy_run=
-workflow_note='기본 브랜치에 최신 ysm-contribution.yml을 반영하고 활성화한다'
-workflow_action='기본 브랜치에 최신 ysm-contribution.yml을 반영하거나 활성화한 뒤 PR에서 실행합니다.'
-workflow_unverified=false
-workflow_path='.github/workflows/ysm-contribution.yml'
-here="$(cd "$(dirname "$0")" && pwd)"
-workflow_hash="$(git hash-object "$here/managed/$workflow_path")"
-workflow_value() {
-  if value="$(gh api "repos/$repo/$1" --jq "$2" 2>&1)"; then
-    printf '%s' "$value"
-  elif [ "$audit" = 1 ]; then
-    case "$value" in *'Not Found (HTTP 404)'*) ;; *) printf '%s' unknown ;; esac
-  fi
-}
-workflow_remote=
-workflow_state=
-if [ "$only" != protection ]; then
-  workflow_remote="$(workflow_value "contents/$workflow_path" .sha)"
-  if [ "$workflow_remote" = "$workflow_hash" ]; then
-    workflow_state="$(workflow_value "actions/workflows/ysm-contribution.yml" .state)"
-  fi
-  if [ "$workflow_remote" = unknown ] || [ "$workflow_state" = unknown ]; then
-    workflow_unverified=true
-  fi
-fi
-if [ "$only" != protection ] &&
-  [ "$workflow_remote" = "$workflow_hash" ] && [ "$workflow_state" = active ]; then
-  workflow_note='최근 7일 이내에 현재 정의로 성공한 검사를 확인하지 못했다. 최신 워크플로가 포함된 PR에서 새로 실행한 뒤 다시 점검한다'
-  workflow_action='최신 기여 검사로 PR에서 성공 기록을 만든 뒤 필수 검사 연결을 다시 점검합니다.'
-  runs="$(gh api "repos/$repo/actions/workflows/ysm-contribution.yml/runs?event=pull_request&status=success&per_page=100" --jq '
-    .workflow_runs[] | select((.updated_at | fromdateiso8601) >= now - 604800)
-    | [.id, .run_attempt, .html_url] | @tsv' 2>/dev/null)" || { runs=; workflow_unverified=true; }
-  while IFS='	' read -r run attempt run_url; do
-    case "$run:$attempt" in :*|*:|*[!0-9:]*) continue ;; esac
-    # PR 실행의 head_sha 대신 해당 실행 시도가 기록한 워크플로 커밋을 확인한다.
-    job="$(gh api "repos/$repo/actions/runs/$run/attempts/$attempt/jobs" --jq '
-      .jobs[] | select(.name == "ysm-contribution-policy" and .conclusion == "success"
-        and ((.completed_at | fromdateiso8601) >= now - 604800))
-      | .check_run_url as $check
-      | .steps[] | select(.conclusion == "success" and (.name | test("^Check contribution metadata \\([0-9a-f]{40}\\)$")))
-      | [(.name[-41:-1]), ($check | split("/") | last)] | @tsv' 2>/dev/null)" || { workflow_unverified=true; continue; }
-    IFS='	' read -r workflow_sha check_run <<EOF
-$job
-EOF
-    [ -n "$workflow_sha" ] || continue
-    case "$check_run" in ''|*[!0-9]*) continue ;; esac
-    run_hash="$(workflow_value "contents/$workflow_path?ref=$workflow_sha" .sha)"
-    [ "$run_hash" != unknown ] || workflow_unverified=true
-    [ "$run_hash" = "$workflow_hash" ] || continue
-    app_info="$(gh api "repos/$repo/check-runs/$check_run" --jq '
-      select(.name == "ysm-contribution-policy" and .conclusion == "success" and .app.slug == "github-actions")
-      | [.app.id, .app.node_id] | @tsv' 2>/dev/null)" || { workflow_unverified=true; continue; }
-    IFS='	' read -r app app_node <<EOF
-$app_info
-EOF
-    case "$app" in ''|0|*[!0-9]*) continue ;; esac
-    policy_app="$app"
-    policy_app_node="$app_node"
-    policy_run="$run_url"
-    break
-  done <<EOF
-$runs
-EOF
-fi
-[ -z "$policy_run" ] || echo "INFO 기여 검사 등록 근거: $policy_run"
-
 # 현재 상태와 PUT에 보존할 설정을 동일한 응답에서 얻는다.
 protection_settings() {
   gh api "repos/$repo/branches/$1/protection" --jq '
@@ -294,27 +225,16 @@ protection_settings() {
     def existing_checks:
       {strict, contexts}
       + (if .checks then {checks: [.checks[] | {context, app_id: (.app_id // -1)}]} else {} end);
-    def policy_checks($app):
-      (.checks // []) as $existing
-      | {strict: (.strict // false), checks:
-          (([$existing[] | {context, app_id: (.app_id // -1)}]
-             + [(.contexts // [])[] | . as $context | select(all($existing[]; .context != $context)) | {context: $context, app_id: -1}])
-            | map(select(.context != "ysm-contribution-policy"))
-            + [{context: "ysm-contribution-policy", app_id: $app}])};
     ('"$2"') as $need_pr
-    | ('"$3"') as $policy_app
     | if (.enforce_admins.enabled | type) != "boolean" then error("invalid protection response") else . end
     | ([
       (.enforce_admins.enabled // false), (.allow_force_pushes.enabled // false),
       (.allow_deletions.enabled // false), (.required_pull_request_reviews != null),
-      ($policy_app == 0 or any(.required_status_checks.checks[]?; .context == "ysm-contribution-policy" and .app_id == $policy_app)),
       (.required_pull_request_reviews.required_approving_review_count // 0),
-      (.required_pull_request_reviews | (.require_code_owner_reviews == true or .require_last_push_approval == true)),
-      (any(.required_status_checks.checks[]?; .context == "ysm-contribution-policy" and .app_id > 0)),
-      (.required_status_checks != null)
+      (.required_pull_request_reviews | (.require_code_owner_reviews == true or .require_last_push_approval == true))
     ] | @tsv),
     ({
-      required_status_checks: (.required_status_checks | if $policy_app != 0 then policy_checks($policy_app) elif . then existing_checks else null end),
+      required_status_checks: (.required_status_checks | if . then existing_checks else null end),
       required_pull_request_reviews:
         (if $need_pr then (.required_pull_request_reviews | if . then reviews else {required_approving_review_count: 0} end)
          else null end),
@@ -325,43 +245,8 @@ protection_settings() {
       required_conversation_resolution: .required_conversation_resolution.enabled,
       block_creations: .block_creations.enabled, lock_branch: .lock_branch.enabled,
       allow_fork_syncing: .allow_fork_syncing.enabled
-    } | with_entries(select(.value != null))) | @json),
-    (if $policy_app == 0 then empty else (.required_status_checks | policy_checks($policy_app) | @json) end)
+    } | with_entries(select(.value != null))) | @json)
   '
-}
-
-# 필수 상태 검사가 비활성화된 규칙에는 REST PATCH 대신 검사 설정만 활성화한다.
-enable_policy_check() {
-  [ -n "$policy_app_node" ] || {
-    echo "INFO $1 기여 검사: GitHub Actions 앱 ID를 확인하지 못했다" >&2
-    return 1
-  }
-  rule="$(gh api graphql -f owner="${repo%%/*}" -f name="${repo#*/}" -f ref="refs/heads/$1" -f query='
-    query($owner: String!, $name: String!, $ref: String!) {
-      repository(owner: $owner, name: $name) {
-        ref(qualifiedName: $ref) {
-          branchProtectionRule { id pattern requiresStatusChecks }
-        }
-      }
-    }' --jq '
-    .data.repository.ref.branchProtectionRule
-    | select(.requiresStatusChecks == false) | [.pattern, .id] | @tsv')" || return 1
-  IFS='	' read -r pattern rule_id <<EOF
-$rule
-EOF
-  [ "$pattern" = "$1" ] && [ -n "$rule_id" ] || {
-    echo "INFO $1 기여 검사: 필수 상태 검사가 꺼진 브랜치 전용 보호 규칙을 확인하지 못했다" >&2
-    return 1
-  }
-  gh api graphql -f rule="$rule_id" -f app="$policy_app_node" -f query='
-    mutation($rule: ID!, $app: ID!) {
-      updateBranchProtectionRule(input: {
-        branchProtectionRuleId: $rule
-        requiresStatusChecks: true
-        requiresStrictStatusChecks: false
-        requiredStatusChecks: [{context: "ysm-contribution-policy", appId: $app}]
-      }) { branchProtectionRule { id } }
-    }' >/dev/null
 }
 
 audit_branch() {
@@ -388,23 +273,6 @@ audit_branch() {
       finding act '관리자 포함, 강제 푸시 금지, 삭제 금지 기준에 맞게 브랜치 보호를 조정합니다.' "$target"
     fi
   fi
-  if [ "$need_pr" = true ]; then
-    if [ "$check_app" != 0 ]; then
-      if [ "$cur" = none ] || [ "$(printf '%s\n' "$cur" | cut -f4)" != true ]; then
-        finding decide 'PR을 필수로 하는 브랜치 보호를 먼저 확인한 뒤 기여 검사를 필수 검사로 연결합니다.' "$target"
-      elif [ "$(printf '%s\n' "$cur" | cut -f5)" != true ]; then
-        finding act '성공한 기록이 있는 ysm-contribution-policy를 필수 검사로 연결하고 기존 필수 검사를 유지합니다.' "$target"
-      fi
-    elif [ "$(printf '%s\n' "$cur" | cut -f8)" != true ]; then
-      if [ "$workflow_unverified" = true ]; then
-        finding error '기여 검사 워크플로 상태와 최근 성공 실행을 다시 조회합니다.' "$target"
-      elif [ "$cur" = none ] || [ "$(printf '%s\n' "$cur" | cut -f4)" != true ]; then
-        finding decide 'PR을 필수로 운영하기로 결정하면 기여 검사 워크플로를 점검하고 필수 검사로 연결합니다.' "$target"
-      else
-        finding act "$workflow_action" "$target"
-      fi
-    fi
-  fi
 }
 
 branches="$defb"
@@ -414,7 +282,6 @@ protection_error=0
 for b in $branches; do
   need_pr=true
   approval_conflict=false
-  check_app="$policy_app"
   [ "$b" != main ] || [ "$direct_main" != unknown ] || continue
   if [ "$b" = main ] && [ "$direct_main" = true ]; then
     if [ -z "$writers" ]; then
@@ -423,52 +290,17 @@ for b in $branches; do
       continue
     fi
     need_pr=false
-    check_app=0
-    echo "INFO main 직행은 PR 기여 검사의 적용 범위에서 제외된다"
   fi
-  if [ "$only" = contribution ] && [ "$need_pr" = false ]; then continue; fi
   branch_ref="$b"
   case "$branch_ref" in
     *[!a-zA-Z0-9._-]*) branch_ref="$(printf '%s' "$b" | LC_ALL=C od -An -v -tu1 | awk '{for (i = 1; i <= NF; i++) printf "%%%02X", $i}')" ;;
   esac
-  if snapshot="$(protection_settings "$branch_ref" "$need_pr" "$check_app" 2>&1)"; then
+  if snapshot="$(protection_settings "$branch_ref" "$need_pr" 2>&1)"; then
     cur="$(printf '%s\n' "$snapshot" | sed -n '1p')"
     payload="$(printf '%s\n' "$snapshot" | sed -n '2p')"
-    if [ "$need_pr" = true ] && [ "$only" != protection ] && [ "$check_app" = 0 ]; then
-      if [ "$(printf '%s\n' "$cur" | cut -f8)" = true ]; then
-        echo "INFO $b 기존 기여 검사 유지: 새로 연결하려면 $workflow_note"
-      else
-        echo "INFO $b 기여 검사 미등록: $workflow_note"
-        protection_error=1
-      fi
-      [ "$only" != contribution ] || continue
-    fi
-    if [ "$only" = contribution ]; then
-      if [ "$(printf '%s\n' "$cur" | cut -f4)" != true ]; then
-        echo "INFO $b 기여 검사: PR 필수 브랜치 보호를 먼저 적용한다"
-        protection_error=1
-      elif [ "$(printf '%s\n' "$cur" | cut -f5)" = true ]; then
-        echo "SAME $b 기여 검사"
-      else
-        echo "DIFFERS $b 기여 검사"
-        if [ "$apply" = 1 ]; then
-          if [ "$(printf '%s\n' "$cur" | cut -f9)" = true ]; then
-            checks="$(printf '%s\n' "$snapshot" | sed -n '3p')"
-            gh api -X PATCH "repos/$repo/branches/$branch_ref/protection/required_status_checks" --input - >/dev/null <<EOF
-$checks
-EOF
-          elif ! enable_policy_check "$b"; then
-            protection_error=1
-            continue
-          fi
-          echo "SET $b 기여 검사"
-        fi
-      fi
-      continue
-    fi
     if [ "$need_pr" = true ] && [ -n "$human_writers" ]; then
-      approvals="$(printf '%s\n' "$cur" | cut -f6)"
-      independent="$(printf '%s\n' "$cur" | cut -f7)"
+      approvals="$(printf '%s\n' "$cur" | cut -f5)"
+      independent="$(printf '%s\n' "$cur" | cut -f6)"
       if { [ "$approvals" -gt 0 ] && [ "$approvals" -ge "$human_writers" ]; } ||
         { [ "$human_writers" -eq 1 ] && [ "$independent" = true ]; }; then
         echo "DIFFERS $b PR 승인: 쓰기 권한자가 작성한 PR은 독립 승인을 충족할 수 없다. 승인 설정을 검토한다"
@@ -488,21 +320,10 @@ EOF
         protection_error=1
         continue ;;
       *"Branch not protected"*)
-        if [ "$only" = contribution ]; then
-          echo "INFO $b 기여 검사: 브랜치 보호를 먼저 적용한다"
-          protection_error=1
-          continue
-        fi
-        if [ "$need_pr" = true ] && [ "$only" != protection ] && [ "$check_app" = 0 ]; then
-          echo "INFO $b 기여 검사 미등록: $workflow_note"
-          protection_error=1
-        fi
         cur=none
         pr=null
-        required=null
         [ "$need_pr" = false ] || pr='{"required_approving_review_count":0}'
-        [ "$check_app" = 0 ] || required="{\"strict\":false,\"checks\":[{\"context\":\"ysm-contribution-policy\",\"app_id\":$check_app}]}"
-        payload="{\"required_status_checks\":$required,\"enforce_admins\":true,\"required_pull_request_reviews\":$pr,\"restrictions\":null,\"allow_force_pushes\":false,\"allow_deletions\":false}"
+        payload="{\"required_status_checks\":null,\"enforce_admins\":true,\"required_pull_request_reviews\":$pr,\"restrictions\":null,\"allow_force_pushes\":false,\"allow_deletions\":false}"
         ;;
       *)
         echo "INFO $b 보호: 조회 실패"
@@ -512,22 +333,21 @@ EOF
     esac
   fi
   audit_branch
-  cur="$(printf '%s\n' "$cur" | cut -f1-5)"
-  want="true	false	false	$need_pr	true"
+  cur="$(printf '%s\n' "$cur" | cut -f1-4)"
+  want="true	false	false	$need_pr"
   if [ "$cur" = "$want" ]; then
     echo "SAME $b 보호"
   else
     if [ "$cur" = none ]; then
       echo "DIFFERS $b 보호 — 브랜치 보호 추가"
     else
-      IFS='	' read -r current_admin current_force current_delete current_pr current_check <<EOF
+      IFS='	' read -r current_admin current_force current_delete current_pr <<EOF
 $cur
 EOF
       protection_difference "$b" "관리자에게도 규칙 적용" "$current_admin" true
       protection_difference "$b" "강제 푸시 허용" "$current_force" false
       protection_difference "$b" "브랜치 삭제 허용" "$current_delete" false
       protection_difference "$b" "PR 필수" "$current_pr" "$need_pr"
-      protection_difference "$b" "기여 검사 연결" "$current_check" true
     fi
     if [ "$apply" = 1 ]; then
       [ -n "$payload" ] || { echo "INFO $b 보호: 변경에 필요한 설정을 확인하지 못했다"; protection_error=1; continue; }

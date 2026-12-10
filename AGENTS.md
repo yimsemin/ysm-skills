@@ -15,10 +15,10 @@ sh baseline/apply.sh --dry-run <폴더>      # 베이스라인 적용 미리보�
 sh baseline/apply.sh --check <폴더>        # 공통 규칙과 Git 훅의 적용 상태
 sh global/apply-global.sh --check          # 이 컴퓨터의 전역 지침 상태
 sh baseline/repo-settings.sh <소유자/저장소>   # GitHub 병합 방식·브랜치 보호·보안 설정 점검(--apply로 맞춤)
-sh tools/check-projects.sh                 # GitHub 기본 브랜치의 관리 파일 점검(기여 검사 미설치 표시)
+sh tools/check-projects.sh                 # GitHub 기본 브랜치의 관리 파일 점검
 sh tools/refresh-projects.sh <폴더>...      # 기존 로컬 저장소의 관리 파일 일괄 미리보기 (--apply로 갱신)
 sh tools/test-hooks.sh                     # 훅 회귀 테스트(임시 저장소에서 차단·허용, 실행 권한 설치 확인)
-node tools/test-contribution.cjs            # GitHub 기여 검사 로직 회귀 테스트(모의 PR)
+node tools/test-contribution.cjs            # 이 저장소의 GitHub 기여 검사 회귀 테스트(모의 PR)
 sh tools/test-apply.sh                     # 규칙 적용·점검 회귀 테스트(jq 필요, 없으면 CI 결과로 확인)
 ```
 
@@ -45,16 +45,17 @@ sh tools/test-apply.sh                     # 규칙 적용·점검 회귀 테스
 - Cloudflare Pages 배포·관리는 이 저장소의 [Pages 기준](docs/cloudflare-pages.md)과 `deploy-cloudflare-pages` 스킬을 따른다. Workers로 운영하기로 정한 서비스는 [Workers 기준](docs/cloudflare-workers.md)과 설치형 [`deploy-cloudflare-workers` 스킬](skills/deploy-cloudflare-workers/SKILL.md)을 따른다. 두 기준은 `baseline/`·`global/`·대상 저장소로 복제하지 않고, 서비스별 설정과 검증 기록은 담당 저장소에 둔다.
 - 스킬 이름으로 바꾸는 범위를 구분한다. `*-project` 스킬은 그 프로젝트의 파일·설정만, `*-machine` 스킬(`setup-machine`)은 이 컴퓨터의 전역 파일만 바꾼다. 전역 지침 점검·갱신은 사용자가 `setup-machine`을 부를 때만 한다.
 - 내 기기에서 소통·판단·작업하는 방식은 전역 지침에 두고, 협업자 모두가 지켜야 할 기준과 자동화는 프로젝트 적용 표준에 둔다. 어느 쪽을 고치든 중복 여부를 확인한다.
-- 관리 파일을 갱신할 때 이전 정본의 경로와 Git blob ID를 `baseline/managed-history.txt`에 남긴다. `agents-block.md`는 이전 본문의 `cksum` 값을 기록한다. 루트의 `.githooks/`, `.claude/settings.json`, `.github/pull_request_template.md`, `.github/workflows/ysm-contribution.yml`, `.gitignore`, `.editorconfig`, `.gitattributes`, `CLAUDE.md`와 이 파일의 마커 구역은 baseline의 사본이다. `baseline/`의 원본을 고친 뒤 `sh baseline/apply.sh .`로 갱신한다.
+- 관리 파일을 갱신할 때 이전 정본의 경로와 Git blob ID를 `baseline/managed-history.txt`에 남긴다. `agents-block.md`는 이전 본문의 `cksum` 값을 기록한다. 루트의 `.githooks/`, `.claude/settings.json`, `.github/pull_request_template.md`, `.gitignore`, `.editorconfig`, `.gitattributes`, `CLAUDE.md`와 이 파일의 마커 구역은 baseline의 사본이다. `baseline/`의 원본을 고친 뒤 `sh baseline/apply.sh .`로 갱신한다.
+- 외부 기여를 받는 이 저장소의 `Contribution` 워크플로는 자체 관리한다.
 - 공개 저장소이므로 회사 전용 정보는 어디에도 넣지 않는다.
 - 셸 스크립트의 출력 문구는 [조건부 규칙](baseline/conditional-rules.md)의 "사용자 문구가 있는 프로젝트" 절을 따른다.
 
-<!-- ysm-baseline:start rev=2270854182 -->
+<!-- ysm-baseline:start rev=3062316474 -->
 ## 공통 작업 규칙
 
 이 구역은 [`ysm-skills` 프로젝트 적용 표준](https://github.com/yimsemin/ysm-skills/blob/main/baseline/project-standard.md)에 따라 갱신한다. 프로젝트 고유 규칙과 채택한 [조건부 기준](https://github.com/yimsemin/ysm-skills/blob/main/baseline/conditional-rules.md)은 관리 구역 밖에 둔다.
 
-- Git 훅은 `core.hooksPath=.githooks`로 활성화한다. 커밋 메시지와 PR 제목·본문에는 기여자와 봇 모두 AI 표식·트레일러를 넣지 않는다. PR이 필요한 보호 브랜치에서는 GitHub 기여 검사를 필수로 둔다.
+- Git 훅은 `core.hooksPath=.githooks`로 활성화한다. 커밋 메시지와 PR 제목·본문에는 기여자와 봇 모두 AI 표식·트레일러를 넣지 않는다.
 - 저장소 내부 작업 브랜치는 `feat/`, `fix/`, `docs/`, `chore/`, `ci/` 뒤에 kebab-case를 권장한다. 커밋·PR 제목은 `<type>(<선택 scope>): <요약>` 형식을 따른다.
 - `main`과 `develop`은 PR로 갱신한다. `main`의 첫 커밋과 쓰기 권한자가 한 명인 저장소의 직행 선언은 예외다. 보호 브랜치와 태그의 강제 변경은 팀의 승인과 [표준에 명시된 보호 절차](https://github.com/yimsemin/ysm-skills/blob/main/baseline/project-standard.md#git-예외와-프로젝트별-설정)를 따른다.
 - Dependabot이 지원하는 의존성 또는 외부 GitHub Actions를 실제로 사용하는 활성 저장소에는 Dependabot을 설정한다. Dependabot PR은 유지관리자가 검토 후 승인해 병합하고 작업 브랜치를 정리한다. 자동 병합은 금지한다.

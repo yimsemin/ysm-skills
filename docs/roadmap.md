@@ -19,7 +19,7 @@
 | [포크 작업 규칙](../baseline/fork-standard.md) | 원본 지침과 파일을 유지하면서 원본 전송 금지, 원본 파일 수정 최소화 규칙을 더한다. 일반 베이스라인 적용은 포크에서 중단된다. | 포크의 `AGENTS.md` 위쪽 `ysm-fork` 구역과 로컬 Git·`gh` 설정 | `adopt-project` |
 | [프로젝트 공통 지침](../baseline/project-standard.md) | Git 협업과 보안 등 협업자가 공유할 최소 기준과 프로젝트별 설정 범위를 정한다. `AGENTS.md`가 없으면 [뼈대](../baseline/agents-skeleton.md)에서 만든다. | 프로젝트 `AGENTS.md`의 `ysm-baseline` 구역 | `adopt-project` |
 | [Git 훅](../baseline/managed/.githooks) | 로컬 커밋·푸시에서 AI 표식·트레일러 제거, 제목 형식, 비밀값, 보호 브랜치·태그 규칙을 검사한다. `noreply` 이메일은 설정한 클론에서 검사한다. | 프로젝트 `.githooks/`와 로컬 Git의 `core.hooksPath` | `adopt-project` |
-| [GitHub 기여 검사](../baseline/managed/.github/workflows/ysm-contribution.yml) | PR 제목 형식과 제목·본문·포함 커밋의 AI 표식·트레일러를 확인한다. 작성자와 봇 모두에 적용한다. | GitHub Actions의 `Contribution`과 PR이 필요한 보호 브랜치 | [기여 검사 적용](../baseline/project-standard.md#기여-검사-적용) |
+| [GitHub 기여 검사](../.github/workflows/ysm-contribution.yml) | PR 제목 형식과 제목·본문·포함 커밋의 AI 표식·트레일러를 확인한다. 작성자와 봇 모두에 적용한다. | 이 저장소의 GitHub Actions `Contribution` | [기여 기록 기준](../baseline/project-standard.md#기여-기록-기준) |
 | [PR 템플릿](../baseline/managed/.github/pull_request_template.md) | PR 작성에 쓰는 공통 양식을 복사해 갱신한다. | 프로젝트 `.github/pull_request_template.md` | `adopt-project` |
 | [초기 설정 파일](../baseline/seed) | `.gitignore`, `.editorconfig`, `.gitattributes`, `.claude/settings.json`, `CLAUDE.md`를 만든다. 기존 파일의 차이를 알리고 `.gitignore`에는 빠진 규칙을 추가한다. | 프로젝트의 각 설정 파일 | `adopt-project` |
 | [Dependabot 설정](../baseline/dependabot.yml) | Dependabot이 지원하는 의존성 또는 외부 GitHub Actions를 실제로 쓰는 활성 저장소에 적용한다. 업데이트 주기와 PR 묶음은 공통 기준을 따르고 패키지 생태계와 경로는 프로젝트에 맞춘다. | 프로젝트 `.github/dependabot.yml` | `adopt-project` |
@@ -58,8 +58,8 @@ UI·사용자 문구·로컬 서버의 프로젝트별 기준은 항목마다 �
 | --- | --- | --- | --- |
 | [Cloudflare Pages 배포](cloudflare-pages.md) | GitHub 저장소를 연결하고 프로덕션·미리보기 브랜치, 빌드·출력 경로, 도메인을 설정하고 검증한다. | Cloudflare의 Pages 프로젝트 설정 | `ysm-skills` 전용 [`deploy-cloudflare-pages`](../.agents/skills/deploy-cloudflare-pages/SKILL.md) |
 | [Cloudflare Workers 운영](cloudflare-workers.md) | 신규 배포·기존 버전 업데이트·Pages에서 Workers로 이전할 때 검증하고 복구 경로를 확인한다. | Workers로 운영하기로 정한 서비스 | [`deploy-cloudflare-workers`](../skills/deploy-cloudflare-workers/SKILL.md) |
-| [여러 저장소 적용 상태 점검](../tools/check-projects.sh) | GitHub 기본 브랜치의 관리 파일을 확인한다. | 저장소별 상태와 기여 검사 미설치 여부 | [GitHub 저장소 점검](../baseline/project-standard.md#github-저장소-점검) |
-| [GitHub 저장소 전체 조사](../tools/audit-projects.sh) | 소유한 미보관 저장소의 관리 파일과 GitHub 병합·보안·브랜치 보호·기여 검사 설정을 함께 조회한다. 스크립트가 조치 권장과 결정 항목을 작성한다. | Git에서 제외되는 `.cache/`의 Markdown 리포트 | `ysm-skills`에서 `sh tools/audit-projects.sh` |
+| [여러 저장소 적용 상태 점검](../tools/check-projects.sh) | GitHub 기본 브랜치의 관리 파일을 확인한다. | 저장소별 상태 | [GitHub 저장소 점검](../baseline/project-standard.md#github-저장소-점검) |
+| [GitHub 저장소 전체 조사](../tools/audit-projects.sh) | 소유한 미보관 저장소의 관리 파일과 GitHub 병합·보안·브랜치 보호 설정을 함께 조회한다. 스크립트가 조치 권장과 결정 항목을 작성한다. | Git에서 제외되는 `.cache/`의 Markdown 리포트 | `ysm-skills`에서 `sh tools/audit-projects.sh` |
 | [기존 로컬 저장소 일괄 갱신](../tools/refresh-projects.sh) | 기존 관리 파일을 한 번에 갱신한다. | 갱신·최신 개수와 확인할 대상 | [일괄 갱신 절차](../baseline/project-standard.md#적용한-저장소-일괄-갱신) |
 | [Claude Code·Codex 플러그인 배포](../.claude-plugin/marketplace.json) | 하나의 마켓플레이스에서 재사용 스킬을 설치하고 여러 프로젝트에서 쓸 수 있게 배포한다. | `ysm-skills` 마켓플레이스와 사용자 환경에 설치한 `ysm` 플러그인 | [Claude Code 설치](../README.md#claude-code-플러그인-설치-선택) · [Codex 설치](../README.md#codex-플러그인-설치-선택) |
 | [저장소 자체 검증](../.github/workflows/validate.yml) | 스킬·셸 형식과 관리 파일의 일치를 확인하고, 훅과 베이스라인 적용 흐름의 회귀를 검사한다. | 로컬 검증과 GitHub Actions의 `CI` | `sh tools/validate.sh` 및 [회귀 테스트](../AGENTS.md#실행과-검증) |

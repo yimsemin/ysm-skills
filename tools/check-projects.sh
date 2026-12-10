@@ -1,5 +1,5 @@
 #!/bin/sh
-# GitHub 기본 브랜치의 공통 규칙 구역, Git 훅, PR 양식과 설치된 기여 검사 파일을 비교한다.
+# GitHub 기본 브랜치의 공통 규칙 구역, Git 훅, PR 양식을 비교한다.
 # 사용: sh tools/check-projects.sh [--audit] [소유자/저장소 ...]
 # 저장소 목록을 생략하면 로그인한 계정의 저장소(보관·포크 제외)를 확인한다.
 # 기준은 이 폴더의 baseline/이다. 로컬 훅 활성화 여부와 GitHub 설정은 보지 않는다.
@@ -19,7 +19,6 @@ tab="$(printf '\t')"
 finding() {
   [ "$audit" = 0 ] || printf 'AUDIT\t%s\t%s\t%s\n' "$1" "$repo" "$2"
 }
-workflow='.github/workflows/ysm-contribution.yml'
 expected_files="$(
   cd "$root/baseline/managed" || exit 2
   find . -type f | LC_ALL=C sort | while IFS= read -r file; do
@@ -43,7 +42,7 @@ stale_found=0
 error_found=0
 for repo in $(printf '%s\n' "$repos" | sort -u); do
   # 첫 줄은 목록이 잘렸는지 여부, 이후는 "권한 해시 경로"다.
-  tree="$(gh api "repos/$repo/git/trees/HEAD?recursive=1" --jq '.truncated, (.tree[] | select(.path == "AGENTS.md" or .path == ".github/pull_request_template.md" or .path == ".github/workflows/ysm-contribution.yml" or (.path | startswith(".githooks/"))) | [.mode, .sha, .path] | @tsv)' 2>/dev/null)" &&
+  tree="$(gh api "repos/$repo/git/trees/HEAD?recursive=1" --jq '.truncated, (.tree[] | select(.path == "AGENTS.md" or .path == ".github/pull_request_template.md" or (.path | startswith(".githooks/"))) | [.mode, .sha, .path] | @tsv)' 2>/dev/null)" &&
     [ "$(printf '%s\n' "$tree" | head -n 1)" = false ] ||
     { echo "ERROR   $repo (파일 목록)"; finding error '기본 브랜치의 파일 목록을 다시 조회합니다.'; error_found=1; continue; }
   if ! printf '%s\n' "$tree" | grep -q "${tab}AGENTS\.md\$"; then
@@ -63,10 +62,6 @@ for repo in $(printf '%s\n' "$repos" | sort -u); do
   fi
 
   stale=""
-  workflow_note=""
-  if ! printf '%s\n' "$tree" | cut -f3 | grep -qxF "$workflow"; then
-    workflow_note=' (기여 검사 미설치)'
-  fi
   [ "$block" = "$expected" ] || stale="공통 규칙"
   legacy=0
   below=0
@@ -88,7 +83,6 @@ for repo in $(printf '%s\n' "$repos" | sort -u); do
   fi
   while IFS= read -r want; do
     rel="${want##*"$tab"}"
-    if [ "$rel" = "$workflow" ] && [ -n "$workflow_note" ]; then continue; fi
     if ! printf '%s\n' "$tree" | grep -qxF "$want"; then
       stale="${stale:+$stale, }$rel"
       if [ "$audit" = 1 ]; then
@@ -148,9 +142,9 @@ EOF
     finding baseline met
   fi
   if [ -z "$stale" ]; then
-    printf 'CURRENT %s%s\n' "$repo" "$workflow_note"
+    printf 'CURRENT %s\n' "$repo"
   else
-    printf 'STALE   %s (%s)%s\n' "$repo" "$stale" "$workflow_note"
+    printf 'STALE   %s (%s)\n' "$repo" "$stale"
     stale_found=1
   fi
 done

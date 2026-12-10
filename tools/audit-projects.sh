@@ -147,7 +147,7 @@ print_details() {
 {
   printf '# ysm-skills 저장소 조사\n\n'
   printf '%s · 정본 `%s` · 저장소 %s개\n\n' "$(date -u '+%Y-%m-%d %H:%M UTC')" "$baseline_status" "$repo_count"
-  printf '기본 브랜치의 공통 규칙과 관리 파일, GitHub 병합·보안·브랜치 보호·기여 검사 설정을 조회했습니다. 로컬 훅 활성화와 프로젝트별 Dependabot 설정 파일은 별도 점검 대상입니다.\n\n'
+  printf '기본 브랜치의 공통 규칙과 관리 파일, GitHub 병합·보안·브랜치 보호 설정을 조회했습니다. 로컬 훅 활성화와 프로젝트별 Dependabot 설정 파일은 별도 점검 대상입니다.\n\n'
   printf '## 저장소별 이슈\n\n'
   if [ -s "$work/issues" ]; then
     printf '브랜치별로 적용하는 항목은 브랜치마다 한 건씩 집계합니다.\n\n'

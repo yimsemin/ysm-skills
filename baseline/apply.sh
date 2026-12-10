@@ -1,16 +1,15 @@
 #!/bin/sh
 # 베이스라인을 대상 프로젝트에 적용한다.
-# 사용: apply.sh [--dry-run] [--with-contribution] [--keep-hooks|--replace-hooks] [--noreply-email] <대상 폴더>
-#       apply.sh --check [--with-contribution] <대상 폴더>
+# 사용: apply.sh [--dry-run] [--keep-hooks|--replace-hooks] [--noreply-email] <대상 폴더>
+#       apply.sh --check <대상 폴더>
 #       apply.sh --refresh [--dry-run] <대상 폴더>
-#   --with-contribution: 기여 검사 워크플로를 설치 대상으로 포함한다. 설치된 워크플로는 항상 점검한다.
 #   --refresh: 이미 적용한 저장소에서 출처가 확인된 관리 파일만 갱신한다.
 #   --keep-hooks: 기존 훅 파일과 설정은 유지하고 다른 베이스라인 항목만 적용한다.
 #   --replace-hooks: 기존 훅을 검토하고 필요한 검사를 이관한 뒤 훅 경로를 전환한다.
 #   --noreply-email: gh 로그인 계정의 GitHub noreply 주소를 이 프로젝트의 커밋 이메일로 설정하고
 #                    pre-commit이 검사하게 한다(새 프로젝트용).
 # 파일 종류:
-#   managed/ 관리 파일(훅, PR 템플릿, 기여 검사). 커밋된 이전 표준 사본만 자동 갱신한다.
+#   managed/ 관리 파일(훅, PR 템플릿). 커밋된 이전 표준 사본만 자동 갱신한다.
 #   seed/    시드 파일. 없을 때만 만들고, 다르면 DIFFERS로 알린다(.gitignore만 빠진 줄을 추가).
 #   agents-block.md  AGENTS.md의 마커 구역. 통째로 교체하고 시작 마커에 rev(이 파일의 체크섬)를 기록한다.
 # 출력(한 줄에 하나): CREATED|SAME|UPDATED|DIFFERS|APPENDED|INFO <경로 또는 메시지>
@@ -23,20 +22,19 @@ dry=0
 noreply=0
 check=0
 refresh=0
-with_contribution=0
 hook_mode=auto
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --dry-run) dry=1 ;; --keep-hooks) hook_mode=keep ;; --replace-hooks) hook_mode=replace ;;
     --noreply-email) noreply=1 ;; --check) check=1 ;; --refresh) refresh=1 ;;
-    --with-contribution) with_contribution=1 ;; *) break ;;
+    *) break ;;
   esac
   shift
 done
 target="${1:-}"
-[ "$#" = 1 ] || { echo "usage: apply.sh [--dry-run|--check] [--with-contribution] [--keep-hooks|--replace-hooks] [--noreply-email] <target-dir>" >&2; exit 2; }
+[ "$#" = 1 ] || { echo "usage: apply.sh [--dry-run|--check] [--keep-hooks|--replace-hooks] [--noreply-email] <target-dir>" >&2; exit 2; }
 [ "$refresh" = 0 ] || {
-  [ "$check$noreply$with_contribution$hook_mode" = 000auto ] ||
+  [ "$check$noreply$hook_mode" = 00auto ] ||
     { echo "--refresh는 --dry-run과 함께 사용할 수 있다" >&2; exit 2; }
 }
 [ -d "$target" ] || { echo "폴더가 아니다: $target" >&2; exit 2; }
@@ -60,15 +58,7 @@ if grep -qs '^<!-- ysm-fork:start -->' "$agents" ||
   echo "FORK 포크에는 베이스라인을 적용하지 않는다. 포크 적용 표준(baseline/fork-standard.md)을 따른다"
   exit 1
 fi
-workflow='.github/workflows/ysm-contribution.yml'
 managed_files="$(list managed)"
-if [ "$with_contribution" = 0 ] && [ ! -e "$target/$workflow" ] && [ ! -L "$target/$workflow" ]; then
-  if { [ "$check" = 0 ] && [ "$refresh" = 0 ]; } ||
-    { ! git -C "$target" cat-file -e "HEAD:$workflow" 2>/dev/null &&
-      ! git -C "$target" ls-files --error-unmatch -- "$workflow" >/dev/null 2>&1; }; then
-    managed_files="$(printf '%s\n' "$managed_files" | grep -vxF "$workflow")"
-  fi
-fi
 
 same() { [ "$refresh" = 1 ] || echo "SAME $1"; }
 hook_executable() {
