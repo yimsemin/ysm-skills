@@ -20,7 +20,6 @@
 | [프로젝트 공통 지침](../baseline/project-standard.md) | Git 협업과 보안 등 협업자가 공유할 최소 기준과 프로젝트별 설정 범위를 정한다. `AGENTS.md`가 없으면 [뼈대](../baseline/agents-skeleton.md)에서 만든다. | 프로젝트 `AGENTS.md`의 `ysm-baseline` 구역 | `adopt-project` |
 | [Git 훅](../baseline/managed/.githooks) | 로컬 커밋·푸시에서 AI 표식·트레일러 제거, 제목 형식, 비밀값, 보호 브랜치·태그 규칙을 검사한다. `noreply` 이메일은 설정한 클론에서 검사한다. | 프로젝트 `.githooks/`와 로컬 Git의 `core.hooksPath` | `adopt-project` |
 | [GitHub 기여 검사](../.github/workflows/ysm-contribution.yml) | PR 제목 형식과 제목·본문·포함 커밋의 AI 표식·트레일러를 확인한다. 작성자와 봇 모두에 적용한다. | 이 저장소의 GitHub Actions `Contribution` | [기여 기록 기준](../baseline/project-standard.md#기여-기록-기준) |
-| [PR 템플릿](../baseline/managed/.github/pull_request_template.md) | PR 작성에 쓰는 공통 양식을 복사해 갱신한다. | 프로젝트 `.github/pull_request_template.md` | `adopt-project` |
 | [초기 설정 파일](../baseline/seed) | `.gitignore`, `.editorconfig`, `.gitattributes`, `.claude/settings.json`, `CLAUDE.md`를 만든다. 기존 파일의 차이를 알리고 `.gitignore`에는 빠진 규칙을 추가한다. | 프로젝트의 각 설정 파일 | `adopt-project` |
 | [Dependabot 설정](../baseline/dependabot.yml) | Dependabot이 지원하는 의존성 또는 외부 GitHub Actions를 실제로 쓰는 활성 저장소에 적용한다. 업데이트 주기와 PR 묶음은 공통 기준을 따르고 패키지 생태계와 경로는 프로젝트에 맞춘다. | 프로젝트 `.github/dependabot.yml` | `adopt-project` |
 | [프로젝트 전용 의존성](../baseline/project-standard.md#프로젝트-전용-의존성) | 의존성·가상환경·캐시·생성물을 프로젝트 폴더 안에 두어 폴더와 함께 정리할 수 있게 한다. | 프로젝트 설치·실행 설정과 생성 파일 위치 | 설치 문서와 스크립트에서 관리 |

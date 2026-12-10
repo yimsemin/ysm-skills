@@ -3,7 +3,14 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - README.md
+      - 'docs/**/*.md'
   pull_request:
+    paths-ignore:
+      - README.md
+      - 'docs/**/*.md'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -12,7 +19,7 @@ jobs:
   common:
     runs-on: ubuntu-latest
     outputs:
-      cross_platform: ${{ steps.scope.outputs.cross_platform }}
+      scope: ${{ steps.scope.outputs.scope }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -20,23 +27,17 @@ jobs:
       - id: scope
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          cross_platform=true
-          if [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] &&
-             git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null &&
-             git diff --quiet --no-renames "$BASE" HEAD -- . \
-               ':(exclude,literal)README.md' \
-               ':(exclude,glob)docs/**/*.md' \
-               ':(exclude,glob)skills/**/SKILL.md'; then
-            cross_platform=false
-          fi
-          echo "cross_platform=$cross_platform" >> "$GITHUB_OUTPUT"
-      - run: sh tools/validate.sh
-      - run: node tools/test-contribution.cjs
+        run: echo "scope=$(node tools/ci-scope.mjs "$BASE")" >> "$GITHUB_OUTPUT"
+      - if: steps.scope.outputs.scope != 'none'
+        run: sh tools/validate.sh
+      - if: steps.scope.outputs.scope != 'none'
+        run: node --test tools/ci-scope.test.mjs
+      - if: steps.scope.outputs.scope != 'none'
+        run: node tools/test-contribution.cjs
 
   validate:
     needs: common
-    if: needs.common.outputs.cross_platform != 'false'
+    if: needs.common.outputs.scope == 'platform'
     strategy:
       fail-fast: false
       matrix:

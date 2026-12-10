@@ -32,6 +32,7 @@ protect() { env PATH="$tmp/bin:$PATH" sh "$root/baseline/repo-settings.sh" --app
 project="$tmp/project"
 mkdir "$project"
 baseline "$project" >/dev/null
+expect 1 "초기 설정은 PR 양식을 만들지 않음" test -e "$project/.github/pull_request_template.md"
 git -C "$project" add .
 git -C "$project" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm "chore: initialize fixture"
 git clone -q "$project" "$tmp/clone"
@@ -93,7 +94,7 @@ expect 0 "커밋된 전용 워크플로 보존" grep -Fx '# Project workflow' "$
 expect 1 "보존한 전용 파일은 CURRENT가 아님" baseline --check "$project"
 expect 0 "검토한 전용 훅의 명시적 전환" baseline --replace-hooks "$project"
 expect 0 "전환한 훅이 표준과 동일함" cmp "$root/baseline/managed/.githooks/pre-commit" "$project/.githooks/pre-commit"
-expect 1 "일괄 갱신에서 전용 파일이 있는 저장소는 검토로 분류" baseline --refresh "$project"
+expect 0 "선택 양식만 다른 저장소의 일괄 갱신은 최신" baseline --refresh "$project"
 expect 0 "일괄 갱신에서도 전용 PR 양식 보존" grep -Fx '# Project PR template' "$project/.github/pull_request_template.md"
 expect 0 "일괄 갱신은 Git 설정이 다른 클론의 관리 파일만 확인" baseline --refresh --dry-run "$tmp/clone"
 
@@ -142,7 +143,8 @@ expect 0 "정본 적용 뒤 변경이 남지 않음" grep -Fx 'CURRENT 1개' "$t
 cp "$tmp/before-refresh" "$tmp/clone/AGENTS.md"
 
 mkdir "$tmp/not installed"
-cp "$project/.github/pull_request_template.md" "$tmp/before-conflict"
+printf '# local hook change\n' >> "$project/.githooks/pre-commit"
+cp "$project/.githooks/pre-commit" "$tmp/before-conflict"
 printf '\n%s' '배치 갱신에서도 보존할 프로젝트 지침' >> "$tmp/clone/AGENTS.md"
 expect 1 "한 번에 안전한 저장소를 갱신·검증하고 충돌과 미적용은 보류" refresh --update -- "$tmp/clone" "$project" "$tmp/not installed"
 cp "$tmp/out" "$tmp/batch-summary"
@@ -150,7 +152,7 @@ expect 0 "검증한 갱신 건수만 표시" grep -Fx 'UPDATED 1개 (검증 완�
 expect 1 "정상 갱신의 저장소별 파일 목록 생략" grep -F "UPDATED $tmp/clone (" "$tmp/batch-summary"
 expect 0 "프로젝트 충돌 출력" grep -F "REVIEW $project (" "$tmp/batch-summary"
 expect 0 "미적용 저장소를 충돌과 구분" grep -F "NONE $tmp/not installed (" "$tmp/batch-summary"
-expect 0 "충돌 저장소의 기존 파일 보존" cmp "$tmp/before-conflict" "$project/.github/pull_request_template.md"
+expect 0 "충돌 저장소의 기존 파일 보존" cmp "$tmp/before-conflict" "$project/.githooks/pre-commit"
 expect 0 "관리 구역 밖 프로젝트 지침 보존" grep -Fx '배치 갱신에서도 보존할 프로젝트 지침' "$tmp/clone/AGENTS.md"
 expect 0 "관리 파일을 스테이징하지 않음" git -C "$tmp/clone" diff --cached --quiet
 expect 0 "같은 저장소에 짧은 갱신 경로 재실행" refresh --update "$tmp/clone"
@@ -164,7 +166,7 @@ if [ "${3:-}" = diff ] && [ "${4:-}" = --cached ]; then exit 128; fi
 exec "$FIXTURE_REAL_GIT" "$@"
 SH
 chmod +x "$tmp/failing-git/git"
-printf '# local edit\n' > "$tmp/clone/.github/pull_request_template.md"
+printf '# local edit\n' >> "$tmp/clone/.githooks/pre-commit"
 expect 2 "Git 인덱스 조회 실패 시 일괄 갱신 보류" env PATH="$tmp/failing-git:$PATH" sh "$tmp/source/tools/refresh-projects.sh" --update "$tmp/clone"
 cp "$tmp/out" "$tmp/git-error"
 expect 0 "Git 조회 실패를 ERROR로 분류" grep -F "ERROR $tmp/clone (" "$tmp/git-error"
@@ -355,7 +357,7 @@ git -C "$audit_source" -c user.name=Fixture -c user.email=fixture@example.invali
 } > "$tmp/remote-agents"
 {
   printf 'false\n100644\t%s\tAGENTS.md\n' "$(git hash-object "$tmp/remote-agents")"
-  for rel in .githooks/commit-msg .githooks/pre-commit .githooks/pre-push .github/pull_request_template.md; do
+  for rel in .githooks/commit-msg .githooks/pre-commit .githooks/pre-push; do
     case "$rel" in .githooks/commit-msg|.githooks/pre-push) mode=100755 ;; *) mode=100644 ;; esac
     printf '%s\t%s\t%s\n' "$mode" "$(git hash-object "$root/baseline/managed/$rel")" "$rel"
   done
@@ -396,14 +398,13 @@ audit_files() (
 # 알려진 이전 배포본은 갱신 요건에 해당할 때만 조치로 표시한다.
 awk -F '\t' 'BEGIN {OFS="\t"}
   $3 == ".githooks/pre-commit" {$1 = "100755"}
-  $3 == ".github/pull_request_template.md" {$2 = "a79e5bb08dc17f86baf36192e5bec1090b9f3669"}
   {print}' "$tmp/tree" > "$tmp/updated-tree"
 mv "$tmp/updated-tree" "$tmp/tree"
-expect 1 "파일 내용 차이를 상세 근거에 남김" audit_files
+expect 0 "PR 양식 없이도 원격 베이스라인 최신" audit_files
 cp "$tmp/out" "$tmp/audit-file-output"
-expect 0 "알려진 이전 템플릿을 상세 근거에 표시" grep -F 'pull_request_template.md 이전 배포본 사용' "$tmp/audit-file-output"
+expect 1 "선택 PR 양식은 감사에 나타나지 않음" grep -F 'pull_request_template.md' "$tmp/audit-file-output"
 expect 1 "내용 차이만으로 조치나 결정 항목을 만들지 않음" grep -Eq '^AUDIT[[:space:]]+(act|decide)' "$tmp/audit-file-output"
-expect 0 "이전 템플릿도 최소 기준 충족" grep -Eq 'baseline[[:space:]]+example/fixture[[:space:]]+met$' "$tmp/audit-file-output"
+expect 0 "PR 양식 없이도 최소 기준 충족" grep -Eq 'baseline[[:space:]]+example/fixture[[:space:]]+met$' "$tmp/audit-file-output"
 awk -F '\t' 'BEGIN {OFS="\t"} $3 == ".githooks/pre-push" {$2 = "8e05c25b949e9d010743ba8735fcbe1943caafb7"} {print}' "$tmp/tree" > "$tmp/updated-tree"
 mv "$tmp/updated-tree" "$tmp/tree"
 expect 1 "최소 기준에 미달한 이전 훅 감지" audit_files

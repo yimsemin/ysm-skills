@@ -11,6 +11,7 @@
 
 ```sh
 sh tools/validate.sh                       # 스킬 형식·셸 문법·루트 사본 일치·비밀값 검사
+node --test tools/ci-scope.test.mjs       # CI 변경 범위 분류 회귀 테스트
 sh baseline/apply.sh --dry-run <폴더>      # 베이스라인 적용 미리보기
 sh baseline/apply.sh --check <폴더>        # 공통 규칙과 Git 훅의 적용 상태
 sh global/apply-global.sh --check          # 이 컴퓨터의 전역 지침 상태
@@ -27,7 +28,7 @@ sh tools/test-apply.sh                     # 규칙 적용·점검 회귀 테스
 - 작업 브랜치 없이 `main`에서 바로 커밋한다(베이스라인의 보호 브랜치 규칙 예외 선언, 쓰기 권한자가 한 명인 저장소). 외부 기여는 포크한 저장소의 PR로 받는다.
 <!-- ysm:direct-main -->
 - 커밋·PR 제목은 영어로 쓰는 것을 권장한다.
-- CI는 공통 검증을 실행한다. README·문서·스킬 설명만 바뀐 경우를 제외하고 훅·적용 회귀도 macOS와 Windows에서 실행한다. 푸시한 뒤 해당 검사의 결과를 확인한다.
+- CI는 공통 검증을 실행한다. 설명·지침 문구만 바뀌면 기술 검사를 생략한다. 설치·적용·훅 동작을 바꾸면 macOS와 Windows에서도 회귀 검사를 실행한다. 푸시한 뒤 해당 검사의 결과를 확인한다.
 - 이 저장소는 버전을 쓰지 않는다. Claude Code가 Git 커밋을 기준으로 플러그인을 갱신하도록 `.claude-plugin/`의 두 매니페스트에서 `version`을 생략한다.
 
 ## 파일 구조
@@ -45,7 +46,7 @@ sh tools/test-apply.sh                     # 규칙 적용·점검 회귀 테스
 - Cloudflare Pages 배포·관리는 이 저장소의 [Pages 기준](docs/cloudflare-pages.md)과 `deploy-cloudflare-pages` 스킬을 따른다. Workers로 운영하기로 정한 서비스는 [Workers 기준](docs/cloudflare-workers.md)과 설치형 [`deploy-cloudflare-workers` 스킬](skills/deploy-cloudflare-workers/SKILL.md)을 따른다. 두 기준은 `baseline/`·`global/`·대상 저장소로 복제하지 않고, 서비스별 설정과 검증 기록은 담당 저장소에 둔다.
 - 스킬 이름으로 바꾸는 범위를 구분한다. `*-project` 스킬은 그 프로젝트의 파일·설정만, `*-machine` 스킬(`setup-machine`)은 이 컴퓨터의 전역 파일만 바꾼다. 전역 지침 점검·갱신은 사용자가 `setup-machine`을 부를 때만 한다.
 - 내 기기에서 소통·판단·작업하는 방식은 전역 지침에 두고, 협업자 모두가 지켜야 할 기준과 자동화는 프로젝트 적용 표준에 둔다. 어느 쪽을 고치든 중복 여부를 확인한다.
-- 관리 파일을 갱신할 때 이전 정본의 경로와 Git blob ID를 `baseline/managed-history.txt`에 남긴다. `agents-block.md`는 이전 본문의 `cksum` 값을 기록한다. 루트의 `.githooks/`, `.claude/settings.json`, `.github/pull_request_template.md`, `.gitignore`, `.editorconfig`, `.gitattributes`, `CLAUDE.md`와 이 파일의 마커 구역은 baseline의 사본이다. `baseline/`의 원본을 고친 뒤 `sh baseline/apply.sh .`로 갱신한다.
+- 관리 파일을 갱신할 때 이전 정본의 경로와 Git blob ID를 `baseline/managed-history.txt`에 남긴다. `agents-block.md`는 이전 본문의 `cksum` 값을 기록한다. 루트의 `.githooks/`, `.claude/settings.json`, `.gitignore`, `.editorconfig`, `.gitattributes`, `CLAUDE.md`와 이 파일의 마커 구역은 baseline의 사본이다. `baseline/`의 원본을 고친 뒤 `sh baseline/apply.sh .`로 갱신한다.
 - 외부 기여를 받는 이 저장소의 `Contribution` 워크플로는 자체 관리한다.
 - 공개 저장소이므로 회사 전용 정보는 어디에도 넣지 않는다.
 - 셸 스크립트의 출력 문구는 [조건부 규칙](baseline/conditional-rules.md)의 "사용자 문구가 있는 프로젝트" 절을 따른다.

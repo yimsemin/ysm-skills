@@ -9,7 +9,7 @@
 #   --noreply-email: gh 로그인 계정의 GitHub noreply 주소를 이 프로젝트의 커밋 이메일로 설정하고
 #                    pre-commit이 검사하게 한다(새 프로젝트용).
 # 파일 종류:
-#   managed/ 관리 파일(훅, PR 템플릿). 커밋된 이전 표준 사본만 자동 갱신한다.
+#   managed/ 관리 파일(Git 훅). 커밋된 이전 표준 사본만 자동 갱신한다.
 #   seed/    시드 파일. 없을 때만 만들고, 다르면 DIFFERS로 알린다(.gitignore만 빠진 줄을 추가).
 #   agents-block.md  AGENTS.md의 마커 구역. 통째로 교체하고 시작 마커에 rev(이 파일의 체크섬)를 기록한다.
 # 출력(한 줄에 하나): CREATED|SAME|UPDATED|DIFFERS|APPENDED|INFO <경로 또는 메시지>

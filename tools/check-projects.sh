@@ -42,7 +42,7 @@ stale_found=0
 error_found=0
 for repo in $(printf '%s\n' "$repos" | sort -u); do
   # 첫 줄은 목록이 잘렸는지 여부, 이후는 "권한 해시 경로"다.
-  tree="$(gh api "repos/$repo/git/trees/HEAD?recursive=1" --jq '.truncated, (.tree[] | select(.path == "AGENTS.md" or .path == ".github/pull_request_template.md" or (.path | startswith(".githooks/"))) | [.mode, .sha, .path] | @tsv)' 2>/dev/null)" &&
+  tree="$(gh api "repos/$repo/git/trees/HEAD?recursive=1" --jq '.truncated, (.tree[] | select(.path == "AGENTS.md" or (.path | startswith(".githooks/"))) | [.mode, .sha, .path] | @tsv)' 2>/dev/null)" &&
     [ "$(printf '%s\n' "$tree" | head -n 1)" = false ] ||
     { echo "ERROR   $repo (파일 목록)"; finding error '기본 브랜치의 파일 목록을 다시 조회합니다.'; error_found=1; continue; }
   if ! printf '%s\n' "$tree" | grep -q "${tab}AGENTS\.md\$"; then
@@ -115,11 +115,6 @@ for repo in $(printf '%s\n' "$repos" | sort -u); do
             elif [ "${actual%%"$tab"*}" != 100755 ]; then
               below=1
               finding act '공통 Git 훅의 실행 권한을 확인하고 Git 파일 모드를 100755로 맞춥니다.'
-            fi ;;
-          .github/pull_request_template.md)
-            if [ -z "$actual" ]; then
-              below=1
-              finding act '누락된 공통 PR 템플릿을 복구합니다.'
             fi ;;
         esac
       fi
