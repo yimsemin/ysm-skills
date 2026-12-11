@@ -19,7 +19,6 @@ sh baseline/repo-settings.sh <소유자/저장소>   # GitHub 병합 방식·브
 sh tools/check-projects.sh                 # GitHub 기본 브랜치의 관리 파일 점검
 sh tools/refresh-projects.sh <폴더>...      # 기존 로컬 저장소의 관리 파일 일괄 미리보기 (--apply로 갱신)
 sh tools/test-hooks.sh                     # 훅 회귀 테스트(임시 저장소에서 차단·허용, 실행 권한 설치 확인)
-node tools/test-contribution.cjs            # 이 저장소의 GitHub 기여 검사 회귀 테스트(모의 PR)
 sh tools/test-apply.sh                     # 규칙 적용·점검 회귀 테스트(jq 필요, 없으면 CI 결과로 확인)
 ```
 
@@ -47,7 +46,6 @@ sh tools/test-apply.sh                     # 규칙 적용·점검 회귀 테스
 - 스킬 이름으로 바꾸는 범위를 구분한다. `*-project` 스킬은 그 프로젝트의 파일·설정만, `*-machine` 스킬(`setup-machine`)은 이 컴퓨터의 전역 파일만 바꾼다. 전역 지침 점검·갱신은 사용자가 `setup-machine`을 부를 때만 한다.
 - 내 기기에서 소통·판단·작업하는 방식은 전역 지침에 두고, 협업자 모두가 지켜야 할 기준과 자동화는 프로젝트 적용 표준에 둔다. 어느 쪽을 고치든 중복 여부를 확인한다.
 - 관리 파일을 갱신할 때 이전 정본의 경로와 Git blob ID를 `baseline/managed-history.txt`에 남긴다. `agents-block.md`는 이전 본문의 `cksum` 값을 기록한다. 루트의 `.githooks/`, `.claude/settings.json`, `.gitignore`, `.editorconfig`, `.gitattributes`, `CLAUDE.md`와 이 파일의 마커 구역은 baseline의 사본이다. `baseline/`의 원본을 고친 뒤 `sh baseline/apply.sh .`로 갱신한다.
-- 외부 기여를 받는 이 저장소의 `Contribution` 워크플로는 자체 관리한다.
 - 공개 저장소이므로 회사 전용 정보는 어디에도 넣지 않는다.
 - 셸 스크립트의 출력 문구는 [조건부 규칙](baseline/conditional-rules.md)의 "사용자 문구가 있는 프로젝트" 절을 따른다.
 
