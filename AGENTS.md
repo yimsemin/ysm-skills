@@ -17,7 +17,7 @@ sh baseline/apply.sh --check <폴더>        # 공통 규칙과 Git 훅의 적�
 sh global/apply-global.sh --check          # 이 컴퓨터의 전역 지침 상태
 sh baseline/repo-settings.sh <소유자/저장소>   # GitHub 병합 방식·브랜치 보호·보안 설정 점검(--apply로 맞춤)
 sh tools/check-projects.sh                 # GitHub 기본 브랜치의 관리 파일 점검
-sh tools/refresh-projects.sh <폴더>...      # 기존 로컬 저장소의 관리 파일 일괄 미리보기 (--apply로 갱신)
+sh tools/refresh-projects.sh <폴더>...      # 기존 관리 파일 일괄 미리보기 (--update로 갱신)
 sh tools/test-hooks.sh                     # 훅 회귀 테스트(임시 저장소에서 차단·허용, 실행 권한 설치 확인)
 sh tools/test-apply.sh                     # 규칙 적용·점검 회귀 테스트(jq 필요, 없으면 CI 결과로 확인)
 ```
