@@ -6,11 +6,6 @@ on:
     paths-ignore:
       - README.md
       - 'docs/**/*.md'
-  pull_request:
-    paths-ignore:
-      - README.md
-      - 'docs/**/*.md'
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -26,7 +21,7 @@ jobs:
           fetch-depth: 0
       - id: scope
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.before }}
         run: echo "scope=$(node tools/ci-scope.mjs "$BASE")" >> "$GITHUB_OUTPUT"
       - if: steps.scope.outputs.scope != 'none'
         run: sh tools/validate.sh
