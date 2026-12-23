@@ -227,8 +227,9 @@ export FIXTURE_DIR="$tmp"
 cat > "$tmp/bin/gh" <<'SH'
 #!/bin/sh
 case "$*" in
-  'api repos/example/fixture --jq '*) printf 'true\ttrue\tfalse\tfalse\tPR_TITLE\tPR_BODY\tmain\t%s\tfalse\tenabled\tenabled\n' "${FIXTURE_VISIBILITY:-private}" ;;
+  'api repos/example/fixture --jq '*) printf 'true\ttrue\tfalse\tfalse\tPR_TITLE\tPR_BODY\tmain\t%s\tfalse\tenabled\tenabled\t%s\n' "${FIXTURE_VISIBILITY:-private}" "${FIXTURE_AUTO_DELETE:-false}" ;;
   'api --paginate user/repos?'*) jq -nr '[{full_name:"example/fixture", archived:false}, {full_name:"example/archived", archived:true}] | '"$5" ;;
+  'api -X PATCH repos/example/fixture '*) printf '%s\n' "$*" > "$FIXTURE_DIR/merge-settings" ;;
   'api repos/example/fixture/branches/develop') echo 'gh: Branch not found (HTTP 404)' >&2; exit 1 ;;
   'api repos/example/fixture/git/trees/HEAD?recursive=1 --jq '*)
     case "$4" in *ysm-contribution*) exit 1 ;; esac
@@ -274,6 +275,11 @@ chmod +x "$tmp/bin/gh"
 remote_check() { env GITHUB_ACTIONS= PATH="$tmp/bin:$PATH" sh "$root/tools/check-projects.sh" example/fixture; }
 expect 0 "기여 검사 없이도 관리 파일 상태 점검" remote_check
 expect 0 "미설치 경고 없이 최신 상태 표시" grep -Fx 'CURRENT example/fixture' "$tmp/out"
+
+export FIXTURE_AUTO_DELETE=true
+expect 0 "켜진 브랜치 자동 삭제를 끔" protect --only merge
+expect 0 "브랜치 자동 삭제 끔 확인" grep -F 'delete_branch_on_merge=false' "$tmp/merge-settings"
+unset FIXTURE_AUTO_DELETE
 
 cat > "$tmp/protection.json" <<'JSON'
 {

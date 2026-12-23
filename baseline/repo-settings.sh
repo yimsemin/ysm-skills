@@ -4,6 +4,7 @@
 #                      [--fork-approval first_time_contributors|all_external_contributors] [소유자/저장소]   (생략하면 현재 폴더의 원격 저장소)
 # 표준:
 #   병합 방식  squash 허용(커밋 메시지는 PR 제목+본문), rebase 금지, merge commit은 develop이 있을 때만 허용
+#   병합 후 브랜치 자동 삭제  끔(develop → main 병합 때 develop이 지워질 수 있다)
 #   보호 브랜치  기본 브랜치와 존재하는 main·develop: PR 필수, 관리자 포함, force push·삭제 금지
 #               AGENTS.md에 `<!-- ysm:direct-main -->`가 있으면 main의 PR 필수는 빼고 나머지는 같다
 #               기존 필수 상태 검사를 보존한다
@@ -45,11 +46,11 @@ finding() {
   [ "$audit" = 0 ] || printf 'AUDIT\t%s\t%s\t%s\n' "$1" "${3:-$repo}" "$2"
 }
 
-info="$(gh api "repos/$repo" --jq '[.permissions.admin, .allow_squash_merge, .allow_merge_commit, .allow_rebase_merge, (.squash_merge_commit_title // "none"), (.squash_merge_commit_message // "none"), .default_branch, .visibility, (.archived == false and (now - ((.pushed_at // .created_at) | fromdateiso8601)) < 31536000), (.security_and_analysis.secret_scanning.status // "none"), (.security_and_analysis.secret_scanning_push_protection.status // "none")] | @tsv')" || {
+info="$(gh api "repos/$repo" --jq '[.permissions.admin, .allow_squash_merge, .allow_merge_commit, .allow_rebase_merge, (.squash_merge_commit_title // "none"), (.squash_merge_commit_message // "none"), .default_branch, .visibility, (.archived == false and (now - ((.pushed_at // .created_at) | fromdateiso8601)) < 31536000), (.security_and_analysis.secret_scanning.status // "none"), (.security_and_analysis.secret_scanning_push_protection.status // "none"), (.delete_branch_on_merge // false)] | @tsv')" || {
   finding error 'GitHub 저장소 설정을 다시 조회합니다.'
   exit 2
 }
-IFS='	' read -r admin sq mc rb sqt sqm defb vis active ss sspp <<EOF
+IFS='	' read -r admin sq mc rb sqt sqm defb vis active ss sspp auto_delete <<EOF
 $info
 EOF
 [ "$admin" = "true" ] || {
@@ -122,10 +123,11 @@ if [ "$only" = all ] || [ "$only" = merge ]; then
   check allow_rebase_merge "$rb" false
   check squash_merge_commit_title "$sqt" PR_TITLE
   check squash_merge_commit_message "$sqm" PR_BODY
-  [ "$diff" = 0 ] || finding act 'GitHub 병합 방식과 squash 메시지 설정을 표준에 맞춥니다.'
+  check delete_branch_on_merge "$auto_delete" false
+  [ "$diff" = 0 ] || finding act 'GitHub 병합 방식, squash 메시지, 브랜치 자동 삭제 설정을 표준에 맞춥니다.'
   if [ "$diff" = 1 ] && [ "$apply" = 1 ]; then
     gh api -X PATCH "repos/$repo" \
-      -F allow_squash_merge=true -F "allow_merge_commit=$want_mc" -F allow_rebase_merge=false \
+      -F allow_squash_merge=true -F "allow_merge_commit=$want_mc" -F allow_rebase_merge=false -F delete_branch_on_merge=false \
       -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY >/dev/null
     echo "SET 병합 방식"
   fi

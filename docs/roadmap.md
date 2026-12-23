@@ -23,7 +23,7 @@
 | [초기 설정 파일](../baseline/seed) | `.gitignore`, `.editorconfig`, `.gitattributes`, `.claude/settings.json`, `CLAUDE.md`를 만든다. 기존 파일의 차이를 알리고 `.gitignore`에는 빠진 규칙을 추가한다. | 프로젝트의 각 설정 파일 | `adopt-project` |
 | [Dependabot 설정](../baseline/dependabot.yml) | Dependabot이 지원하는 의존성 또는 외부 GitHub Actions를 실제로 쓰는 활성 저장소에 적용한다. 업데이트 주기와 PR 묶음은 공통 기준을 따르고 패키지 생태계와 경로는 프로젝트에 맞춘다. | 프로젝트 `.github/dependabot.yml` | `adopt-project` |
 | [프로젝트 전용 의존성](../baseline/project-standard.md#프로젝트-전용-의존성) | 의존성·가상환경·캐시·생성물을 프로젝트 폴더 안에 두어 폴더와 함께 정리할 수 있게 한다. | 프로젝트 설치·실행 설정과 생성 파일 위치 | 설치 문서와 스크립트에서 관리 |
-| [GitHub 저장소 설정](../baseline/repo-settings.sh) | 원격 저장소의 병합 방식, 브랜치 보호, 보안 설정을 점검하고 승인 후 맞춘다. 기본 브랜치의 현재 값도 확인한다. | GitHub 저장소 설정 | `adopt-project` 또는 `repo-settings.sh` |
+| [GitHub 저장소 설정](../baseline/repo-settings.sh) | 원격 저장소의 병합 방식, 병합된 브랜치 자동 삭제, 브랜치 보호, 보안 설정을 점검하고 승인 후 맞춘다. 기본 브랜치의 현재 값도 확인한다. | GitHub 저장소 설정 | `adopt-project` 또는 `repo-settings.sh` |
 
 ### 3. 프로젝트 조건부 규칙
 
