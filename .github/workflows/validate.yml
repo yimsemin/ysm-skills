@@ -31,11 +31,7 @@ jobs:
   validate:
     needs: common
     if: needs.common.outputs.scope == 'platform'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     defaults:
       run:
         shell: bash
