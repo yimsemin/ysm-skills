@@ -9,6 +9,7 @@
 | 기능 | 내용 | 적용 위치 또는 결과 | 사용 방법 |
 | --- | --- | --- | --- |
 | [컴퓨터 전역 지침](../global/agents.md) | 응답 언어, 소통·보고, 승인 판단, 검증, 파일 작업 방식. GitHub 최신본과 비교하고 승인 후 관리 구역을 갱신한다. | 기기별 Claude Code의 `~/.claude/CLAUDE.md`, Codex의 `~/.codex/AGENTS.md` | [`setup-machine`](../skills/setup-machine/SKILL.md) |
+| 에이전트 앱 설정 점검 | Claude Code의 커밋·PR AI 표식 설정(`attribution`)과 macOS Codex 데스크톱의 Git 설정을 점검하고 승인 후 맞춘다. | 기기별 Claude Code `settings.json`, Codex 앱 설정 | [`setup-machine`](../skills/setup-machine/SKILL.md) |
 | 웹 채팅용 지침 | 대화와 답변 기준을 계정에 적용한다. | Claude·ChatGPT 계정 설정 | [Claude용](../global/chat-claude.md) · [ChatGPT용](../global/chat-chatgpt.md) 문구 붙여 넣기 |
 
 ### 2. 프로젝트 공통 기준과 설정
