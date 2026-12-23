@@ -1,11 +1,13 @@
 ---
 name: audit-messages
-description: Audit and fix user-facing text (UI, CLI, errors) and agent-facing text (prompts, CLI guidance, instruction files) so wording agrees with itself and with actual behavior - wrong commands, nonexistent button names, contradictions, mixed languages, internal terms, inconsistent terminology, filler - and move error handling from message text to error kinds, adding a message catalog only when the project needs one. Use when the user asks to check or clean up messages, wording, error text or i18n, or before adding a language. 사용자 문구·오류 문구·다국어(i18n) 점검, 용어 통일, 문구 구조 개선.
+description: Audit and fix user-facing text (UI, CLI, errors) and agent-facing text (prompts and CLI guidance the app sends) so wording agrees with itself and with actual behavior - wrong commands, nonexistent button names, contradictions, mixed languages, internal terms, inconsistent terminology, filler - and move error handling from message text to error kinds, adding a message catalog only when the project needs one. Use when the user asks to check or clean up messages, wording, error text or i18n, or before adding a language. Not for screen flow or layout, or for documents and agent instruction files. 사용자 문구·오류 문구·다국어(i18n) 점검, 용어 통일, 문구 구조 개선.
 ---
 
 # audit-messages
 
 사용자와 에이전트에게 보이는 문구가 서로, 그리고 실제 동작과 어긋나지 않게 점검하고 고친다. 저장소별 지침(`AGENTS.md`의 UI·문구 규칙)이 있으면 그것을 우선한다. 예시에 나오는 이름은 설명용이며 규칙이 아니다.
+
+화면 흐름·배치는 [`review-ux`](../review-ux/SKILL.md), 문서와 `AGENTS.md` 같은 에이전트 지침 파일은 [`audit-docs`](../audit-docs/SKILL.md)를 따른다.
 
 대상 `AGENTS.md`의 프로젝트 구역과 거기서 연결한 문구 가이드를 읽는다. 프로젝트 기준이 없으면 아래로 받아 `$src/baseline/conditional-rules.md`의 "사용자 문구가 있는 프로젝트" 절을 참고한다.
 
@@ -19,8 +21,8 @@ gh repo clone yimsemin/ysm-skills "$src" -- --depth 1 -q 2>/dev/null \
 
 ## 1. 적용 대상
 
-- 사용자에게 보이는 문구(UI·CLI·오류·안내)나 에이전트에게 보내는 문구(요청문·안내 출력·지침 파일)가 있는 저장소. 단일 언어도 해당한다. 다국어는 6절을 더 본다.
-- 개발자용 로그·진단 문구와 테스트의 문자열은 결함으로 잡지 않는다. 지침 파일은 실제 동작과 맞는지만 보고 카탈로그 대상으로 삼지 않는다.
+- 사용자에게 보이는 문구(UI·CLI·오류·안내)나 에이전트에게 보내는 문구(요청문·안내 출력)가 있는 저장소. 단일 언어도 해당한다. 다국어는 6절을 더 본다.
+- 개발자용 로그·진단 문구와 테스트의 문자열은 결함으로 잡지 않는다.
 - **카탈로그가 필요한 저장소**는 이미 카탈로그가 있거나 문구 규칙의 카탈로그 조건에 해당하는 저장소다. 그 외에는 코드에 직접 쓴 문구가 결함이 아니다.
 - 문구가 몇 개 안 되는 스크립트는 전수 나열(3-1)과 결함 표(4절)만 쓴다. 구조 개선(5절)은 하지 않는다.
 - 처음 쓰는 저장소는 7절 순서를 따른다.
@@ -38,7 +40,7 @@ gh repo clone yimsemin/ysm-skills "$src" -- --depth 1 -q 2>/dev/null \
 1. **전수 나열**: 키·언어별 문구를 한 파일에 나란히 덤프해 통째로 읽는다. 카탈로그 형식에 맞는 한 줄짜리 스크립트로 만든다. 카탈로그가 없으면 코드에서 문자열을 뽑아 나열한다.
 2. **정적 점검**: 문구로 오류 종류를 판별하는 정규식·`includes`. 카탈로그가 필요한 저장소는 카탈로그 밖의 사용자 문구, 언어 간 누락 키, 안 쓰는 키도 본다. `scripts/scan-hardcoded.sh`의 출력은 후보일 뿐이며 줄 수를 결함 수로 보고하지 않는다.
 3. **실제 화면 점검**: 모의 서버·샘플 데이터로 모든 언어를 처음부터 끝까지 실행한다. 문구는 앞뒤 화면 안에서만 맞고 틀림을 알 수 있다. 실행할 수 없으면 확인하지 못한 것으로 보고한다.
-4. **에이전트 쪽 점검**: 요청문, CLI 안내 출력, 지침 파일을 같은 기준으로 본다. 실제 명령·경로·화면과 대조한다.
+4. **에이전트 쪽 점검**: 요청문과 CLI 안내 출력을 같은 기준으로 본다. 실제 명령·경로·화면과 대조한다.
 5. **분류·우선순위**: 4절 유형으로 분류한다. 사용자가 잘못된 행동을 하게 되는 것(틀린 명령, 없는 버튼, 모순)부터 고친다.
 
 ## 4. 결함 유형

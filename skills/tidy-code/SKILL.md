@@ -1,11 +1,11 @@
 ---
 name: tidy-code
-description: Tidy production code and CSS without changing behavior by removing unused code, styles and dependencies, consolidating duplicates, and simplifying structure. Use for code cleanup or refactoring. 코드 정리, 리팩터링, 미사용 코드·스타일·의존성 삭제, 중복 구현 정리.
+description: Tidy production code and CSS without changing behavior by removing unused code, styles and dependencies, consolidating duplicates, and simplifying structure. Use for code cleanup, refactoring, or a general request to optimize a project's code. 코드 정리, 코드 최적화, 리팩터링, 미사용 코드·스타일·의존성 삭제, 중복 구현 정리.
 ---
 
 # tidy-code
 
-동작을 유지하며 코드·스타일·의존성을 단순하게 만든다. 테스트는 기존 동작이 유지되는지 확인하는 데 사용한다. 테스트 자체를 정리해 달라는 요청은 [`tidy-tests`](../tidy-tests/SKILL.md)를 따른다.
+동작을 유지하며 코드·스타일·의존성을 단순하게 만든다. 테스트는 기존 동작이 유지되는지 확인하는 데 사용한다. 테스트 자체를 정리해 달라는 요청은 [`tidy-tests`](../tidy-tests/SKILL.md)를 따른다. "최적화해줘"처럼 대상이 분명하지 않으면 이 정리로 보고, 속도·용량 개선은 측정값이나 사용자가 말한 증상이 있을 때만 별도 항목으로 제안한다.
 
 ## 허용과 금지
 

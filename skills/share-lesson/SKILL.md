@@ -1,11 +1,14 @@
 ---
 name: share-lesson
-description: After solving a problem in one project, turn the lesson into a self-contained, generalized block that can be pasted into another project's agent session, and suggest where it belongs (paste only, baseline candidate, new skill candidate, or this project's docs). Proposes only; changes no files. Use at the end of the session that solved the problem, or when the user wants to carry a fix or lesson to other projects. 해결한 문제의 교훈 정리, 다른 저장소에 붙여 넣을 블록 만들기, 시행착오 확산, 베이스라인·스킬 후보 제안.
+description: After solving a problem in one project, turn the lesson into a self-contained, generalized block that can be pasted into another project's agent session, and suggest where it belongs (paste only, baseline candidate, new skill candidate, or this project's docs). Also writes a self-contained prompt that hands work over to another agent, a new session or another repository's session. Changes no project files. Use at the end of the session that solved the problem, when the user wants to carry a fix or lesson to other projects, or when the user asks for a prompt or handoff for another agent or session. 해결한 문제의 교훈 정리, 다른 저장소에 붙여 넣을 블록 만들기, 시행착오 확산, 베이스라인·스킬 후보 제안, 다른 에이전트(Codex·Claude)나 새 세션에 줄 프롬프트 작성, 작업 위임·인수인계.
 ---
 
 # share-lesson
 
-한 프로젝트 세션에서 해결한 문제의 교훈을 뽑아, 다른 프로젝트의 에이전트에 붙여 넣을 블록으로 만든다. 행선지는 제안까지만 하고 파일은 바꾸지 않는다. 해결한 세션이 끝나기 직전에 쓴다. 맥락이 그 세션에 가장 많이 남아 있기 때문이다.
+이 대화를 보지 못한 에이전트가 혼자 읽고 움직일 수 있는 붙여넣기 블록을 만든다. 파일은 바꾸지 않는다. 맥락이 가장 많이 남아 있는 세션이 끝나기 직전에 쓴다.
+
+- **교훈 공유**: 해결한 문제를 다른 프로젝트에도 알린다. 1~5번을 따른다.
+- **작업 인계**: 하던 일이나 새로 맡길 일을 다른 에이전트, 새 세션, 다른 저장소에 넘긴다. 6번만 따른다.
 
 ## 1. 재료와 판단
 
@@ -38,6 +41,21 @@ description: After solving a problem in one project, turn the lesson into a self
 - **스킬 후보**: 반복되는 절차. 기존 스킬에 합칠 수 있는지 먼저 본다.
 - **이 프로젝트의 `docs/`**: 이 프로젝트에만 해당하는 경우.
 
-## 5. 보고
+## 5. 교훈 보고
 
 결론(교훈 있음·없음, 제안한 행선지)을 첫 줄에, 사용자가 결정할 항목을 바로 아래에 쓴 뒤 블록을 붙인다. 다른 프로젝트에 해당하는지 확인하지 않았다는 점과 원인 추정 부분을 빠뜨리지 않는다.
+
+## 6. 작업 인계
+
+`git status`, `git log`, 관련 문서로 현재 상태를 확인하고 코드 블록 하나로 쓴다. 저장소에서 바로 알 수 있는 내용은 옮기지 않고 읽을 파일을 가리킨다. 비밀값은 넣지 않는다.
+
+- **목표와 완료 조건**: 무엇이 되면 끝인지.
+- **작업 위치와 현재 상태**: 저장소, 브랜치, 기준 커밋, 미커밋 변경, 끝난 일. 미커밋 변경은 받는 쪽이 같은 폴더에서 일할 때만 보이므로, 다른 컴퓨터나 worktree로 넘기면 먼저 커밋·푸시가 필요하다고 사용자에게 알린다.
+- **정해진 것**: 사용자가 확정한 방향과 이유, 시도했다가 버린 방법. 다시 분석하지 않게 하는 데 필요한 것만 쓴다.
+- **할 일**: 순서대로. 추정은 추정이라고 쓴다.
+- **범위와 권한**: 건드리지 말 파일, 다른 세션이 작업 중인 파일, 커밋·푸시·병합을 어디까지 할지. 사용자가 정하지 않았으면 커밋하지 않고 결과를 먼저 보고하게 한다.
+- **확인 방법**: 실행할 명령과 기대 결과, 보고할 내용.
+
+오래 남길 결정과 남은 일은 블록이 아니라 프로젝트의 로드맵이나 문서에 있어야 한다. 빠져 있으면 어디에 추가할지 제안한다. 인계용 파일은 사용자가 요청할 때만 만들고, 이어받은 쪽이 끝나면 지우라고 블록에 적는다.
+
+보고할 때는 어디에 붙여 넣을지를 첫 줄에 쓰고 블록을 붙인다.
