@@ -4,7 +4,7 @@ const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['
 const base = process.argv[2] ?? '';
 const plainProse = /^(?:README|CONTRIBUTING|AGENTS|global\/(?:agents|chat-claude|chat-chatgpt)|docs\/.+|baseline\/(?:project-standard|conditional-rules|fork-standard))\.md$/;
 const skill = /^(?:skills|\.(?:agents|claude)\/skills)\/[\w-]+\/SKILL\.md$/;
-const platform = /^(?:\.github\/workflows\/validate\.yml$|\.githooks\/|baseline\/(?:apply\.sh$|repo-settings\.sh$|agents-(?:block|skeleton)\.md$|managed\/|seed\/|managed-history\.txt$)|global\/apply-global\.sh$|tools\/(?:ci-scope(?:\.test)?\.mjs|(?:test-hooks|test-apply|refresh-projects|check-projects|audit-projects)\.sh)$)/;
+const platform = /^(?:\.github\/workflows\/validate\.yml$|\.githooks\/|baseline\/(?:apply\.sh$|repo-settings\.sh$|agents-(?:block|skeleton)\.md$|managed\/|seed\/|managed-history\.txt$)|global\/(?:apply-global|apply-push-guard|push-guard)\.sh$|tools\/(?:ci-scope(?:\.test)?\.mjs|(?:test-hooks|test-apply|refresh-projects|check-projects|audit-projects)\.sh)$)/;
 const frontMatter = (s) => s.match(/^---\r?\n[\s\S]+?\r?\n---(?:\r?\n|$)/)?.[0];
 const locate = (s) => s.match(/<!-- ysm-locate:start -->[\s\S]*?<!-- ysm-locate:end -->/)?.[0];
 const managed = (s) => s.match(/<!-- ysm-baseline:start [^\n]*\n[\s\S]*?<!-- ysm-baseline:end -->/)?.[0];

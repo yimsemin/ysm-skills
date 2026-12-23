@@ -23,6 +23,7 @@ for (const [label, changed, expected] of [
   ['skill metadata', { 'skills/example/SKILL.md': sample.replace('a sample', 'a different') }, 'common'],
   ['unsynchronized local skill copy', { '.agents/skills/example/SKILL.md': sample + 'New instructions.' }, 'common'],
   ['apply script in a mixed change', { 'README.md': 'better intro', 'baseline/apply.sh': '#!/bin/sh' }, 'platform'],
+  ['push guard', { 'global/push-guard.sh': '#!/bin/sh' }, 'platform'],
   ['managed rules', { 'AGENTS.md': original['AGENTS.md'].replace('keep','different') }, 'platform'],
   ['uncertain comparison', {}, 'platform'],
 ]) {

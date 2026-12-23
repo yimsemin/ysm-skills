@@ -17,6 +17,7 @@ node --test tools/ci-scope.test.mjs       # CI 변경 범위 분류 회귀 테�
 sh baseline/apply.sh --dry-run <폴더>      # 베이스라인 적용 미리보기
 sh baseline/apply.sh --check <폴더>        # 공통 규칙과 Git 훅의 적용 상태
 sh global/apply-global.sh --check          # 이 컴퓨터의 전역 지침 상태
+sh global/apply-push-guard.sh --check      # 이 컴퓨터의 함께 쓰는 저장소 푸시 보호 상태
 sh baseline/repo-settings.sh <소유자/저장소>   # GitHub 병합 방식·브랜치 보호·보안 설정 점검(--apply로 맞춤)
 sh tools/check-projects.sh                 # GitHub 기본 브랜치의 관리 파일 점검
 sh tools/refresh-projects.sh <폴더>...      # 기존 관리 파일 일괄 미리보기 (--update로 갱신)
@@ -37,7 +38,7 @@ sh tools/test-apply.sh                     # 규칙 적용·점검 회귀 테스
 - `skills/<name>/SKILL.md`: 플러그인으로 배포해 어느 프로젝트에서나 쓰는 오픈 표준 스킬. 폴더명 = `name`(영문 kebab-case), `description`은 한영 키워드 병기, 본문은 한국어. 로컬 저장소나 설치된 플러그인 사본(낡을 수 있다)에 기대지 않고, 이 저장소의 파일이 필요하면 GitHub 최신본을 임시 폴더에 받아 쓴다(`ysm-locate` 블록은 스킬마다 동일).
 - `.agents/skills/<name>/SKILL.md`: 이 저장소에서만 쓰는 스킬의 정본(Codex가 읽는 위치). Claude Code는 `.claude/skills/`를 읽으므로 같은 내용을 복사해 두고, 정본을 고친 뒤 `cp -R .agents/skills/. .claude/skills/`로 맞춘다(`validate.sh`가 일치를 검사한다). 명령은 저장소 루트 기준으로 쓴다.
 - `baseline/`: [프로젝트 적용 표준](baseline/project-standard.md), 공통 설정, 조건부 규칙의 정본. 파일 적용 방식은 `apply.sh` 머리 주석을 따른다. `repo-settings.sh`는 GitHub 설정을 점검·적용하며 `$src`에서 실행한다.
-- `global/`: `agents.md`는 전역 지침의 정본이다. 사용자 승인 후 `apply-global.sh`가 `~/.claude/CLAUDE.md`와 `~/.codex/AGENTS.md`의 마커 구역만 갱신한다. `chat-claude.md`(claude.ai)와 `chat-chatgpt.md`(ChatGPT, 1500자 이내)는 계정 설정에 붙여넣는 대화용 지침이며, `agents.md`와 겹치는 줄은 허용하되 바꿀 때 함께 확인한다. 직업·자기소개 같은 개인 칸은 저장소에 두지 않는다.
+- `global/`: `agents.md`는 전역 지침의 정본이다. 사용자 승인 후 `apply-global.sh`가 `~/.claude/CLAUDE.md`와 `~/.codex/AGENTS.md`의 마커 구역만 갱신한다. `push-guard.sh`는 함께 쓰는 저장소(원격 소유자가 내 계정이 아닌 저장소)로 보내는 위험한 푸시를 막는 훅이고, `apply-push-guard.sh`가 전역 Git 설정에 설치한다. `chat-claude.md`(claude.ai)와 `chat-chatgpt.md`(ChatGPT, 1500자 이내)는 계정 설정에 붙여넣는 대화용 지침이며, `agents.md`와 겹치는 줄은 허용하되 바꿀 때 함께 확인한다. 직업·자기소개 같은 개인 칸은 저장소에 두지 않는다.
 - `.claude-plugin/`: Claude Code와 Codex가 함께 읽는 마켓플레이스·플러그인 매니페스트. 저장소 루트의 `skills/`를 배포한다.
 - `docs/references.md`: 참고한 외부 자료와 가져온 원칙.
 

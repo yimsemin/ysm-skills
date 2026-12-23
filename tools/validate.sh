@@ -15,7 +15,7 @@ for d in "$root"/skills/*/ "$root"/.agents/skills/*/; do
   sed -n '2,/^---$/p' "$f" | grep -q '^description: .\{20,\}' || err "$name: description 없음 또는 너무 짧음"
 done
 
-for s in "$root"/baseline/apply.sh "$root"/baseline/repo-settings.sh "$root"/global/apply-global.sh "$root"/baseline/managed/.githooks/* "$root"/tools/*.sh "$root"/skills/*/scripts/*.sh; do
+for s in "$root"/baseline/apply.sh "$root"/baseline/repo-settings.sh "$root"/global/*.sh "$root"/baseline/managed/.githooks/* "$root"/tools/*.sh "$root"/skills/*/scripts/*.sh; do
   sh -n "$s" 2>/dev/null || err "$s: 셸 문법 오류"
 done
 

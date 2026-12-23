@@ -1,6 +1,7 @@
 #!/bin/sh
 # 베이스라인 훅(baseline/managed/.githooks)이 막아야 할 것을 막고 허용할 것을 허용하는지,
 # apply.sh가 훅을 실행 가능하게 설치하는지 임시 저장소에서 확인한다.
+# 함께 쓰는 저장소 푸시 보호(global/push-guard.sh)도 임시 HOME에 설치해 확인한다.
 # 사용: sh tools/test-hooks.sh   (실패가 있으면 종료 코드 1)
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -198,6 +199,87 @@ expect 1 ".env.example은 무시하지 않음" ignored .env.example
 printf '.env*\n' > "$tmp/g/.gitignore"
 sh "$root/baseline/apply.sh" "$tmp/g" >/dev/null
 expect 1 "기존 넓은 규칙 뒤에도 .env.example 예외 추가" ignored .env.example
+
+# 함께 쓰는 저장소 푸시 보호. 가짜 SSH가 어떤 주소든 임시 저장소로 연결하므로 실제 원격 주소로 푸시할 수 있다.
+export HOME="$tmp/home with spaces"
+unset GIT_CONFIG_GLOBAL XDG_CONFIG_HOME
+mkdir "$HOME"
+guard() { sh "$root/global/apply-push-guard.sh" "$@"; }
+if guard --check | grep -q '^STATUS UNSUPPORTED '; then
+  expect 1 "낮은 Git 버전에서는 푸시 보호를 설치하지 않음" guard --apply --owner Me
+  echo "INFO Git 2.54 미만이라 푸시 보호의 나머지 검사를 건너뜀"
+else
+  guard_status() { guard --check | grep -q "^STATUS $1 "; }
+  expect 0 "설치 전에는 MISSING" guard_status MISSING
+  expect 0 "푸시 보호 설치" guard --apply --owner Me
+  expect 0 "계정 추가" guard --apply --owner Second
+  expect 0 "같은 계정은 다시 추가하지 않음" guard --apply --owner me
+  [ "$(git config --global --get-all ysm.owner | paste -s -d ' ' -)" = "Me Second" ] && pass "등록한 계정 유지" || bad "등록한 계정 유지"
+  expect 0 "설치 후에는 CURRENT" guard_status CURRENT
+  echo '# old' >> "$HOME/.config/ysm/push-guard.sh"
+  expect 0 "이전 훅은 OLD" guard_status OLD
+  guard --apply >/dev/null
+  git config --global hook.ysm-push-guard.enabled false
+  expect 0 "꺼진 훅은 OLD" guard_status OLD
+  expect 0 "다시 적용하면 복구" guard --apply
+  expect 0 "복구 후 CURRENT" guard_status CURRENT
+
+  git init -q --bare "$tmp/shared.git"
+  cat > "$tmp/fake-ssh" <<'SH'
+#!/bin/sh
+exec git receive-pack "$FAKE_REMOTE"
+SH
+  chmod +x "$tmp/fake-ssh"
+  export GIT_SSH="$tmp/fake-ssh" GIT_SSH_VARIANT=simple FAKE_REMOTE="$tmp/shared.git"
+  git init -q -b main "$tmp/s"
+  cd "$tmp/s" || exit 1
+  git config user.email t@example.com
+  git config user.name t
+  team=git@github.com:some-team/app.git
+  commit() { git commit -q --allow-empty -m "$1"; }
+  commit one
+  expect 1 "함께 쓰는 저장소의 main 푸시 차단" git push -q "$team" main
+  expect 1 "차단된 푸시는 원격에 반영되지 않음" git --git-dir="$tmp/shared.git" rev-parse -q --verify refs/heads/main
+  git push "$team" main 2>&1 | grep -q '소유자: some-team' && pass "차단 이유에 소유자 표시" || bad "차단 이유에 소유자 표시"
+  expect 0 "한 번만 허용하는 옵션으로 푸시" git -c hook.ysm-push-guard.enabled=false push -q "$team" main
+  commit two
+  expect 1 "허용 옵션은 다음 푸시에 남지 않음" git push -q "$team" main
+  expect 0 "내 저장소의 main 푸시 허용(대소문자 무시)" git push -q git@github.com:ME/app.git main
+  commit three
+  expect 0 "SSH 별칭을 쓰는 내 저장소 허용" git push -q git@my-alias:second/app.git main
+  expect 0 "함께 쓰는 저장소의 작업 브랜치 푸시 허용" git push -q "$team" HEAD:feat/x
+  expect 0 "함께 쓰는 저장소의 develop 푸시 허용" git push -q "$team" HEAD:develop
+  expect 0 "함께 쓰는 저장소의 새 태그 푸시 허용" git push -q "$team" HEAD:refs/tags/v1
+  git commit -q --allow-empty --amend -m rewritten
+  expect 1 "함께 쓰는 저장소의 작업 브랜치 강제 푸시 차단" git push -q -f "$team" HEAD:feat/x
+  expect 1 "함께 쓰는 저장소의 태그 이동 차단" git push -q -f "$team" HEAD:refs/tags/v1
+  expect 1 "함께 쓰는 저장소의 태그 삭제 차단" git push -q "$team" :refs/tags/v1
+  expect 1 "함께 쓰는 저장소의 브랜치 삭제 차단" git push -q "$team" :feat/x
+  expect 0 "내 저장소의 강제 푸시 허용" git push -q -f git@github.com:me/app.git HEAD:feat/x
+  expect 0 "내 저장소의 브랜치 삭제 허용" git push -q git@github.com:me/app.git :feat/x
+  expect 0 "이 컴퓨터 안의 저장소 허용" git push -q -f "$tmp/shared.git" main
+
+  mkdir .githooks
+  printf '%s\n' '#!/bin/sh' 'cat > project-hook-ran' > .githooks/pre-push
+  chmod +x .githooks/pre-push
+  git config core.hooksPath .githooks
+  commit four
+  expect 1 "프로젝트 훅이 있어도 푸시 보호 유지" git push -q "$team" main
+  expect 0 "프로젝트 훅도 함께 실행" git push -q "$team" HEAD:feat/y
+  expect 0 "프로젝트 훅이 푸시 정보를 받음" grep -q refs/heads/feat/y project-hook-ran
+
+  direct() { # 기대 설명 주소
+    expect "$1" "$2" sh -c 'printf "%s\n" "refs/heads/main $1 refs/heads/main $(printf %040d 0)" | sh "$2" origin "$3"' _ "$(git rev-parse HEAD)" "$root/global/push-guard.sh" "$3"
+  }
+  direct 1 "HTTPS 조직 주소 차단" https://github.com/some-team/app.git
+  direct 1 "이름이 비슷한 소유자 차단" https://github.com/me-team/app.git
+  direct 1 "저장소 이름이 내 계정과 같아도 차단" https://github.com/some-team/me
+  direct 0 "HTTPS 내 주소 허용" https://me@github.com/me/app.git
+  direct 0 "ssh:// 내 주소 허용" ssh://git@ssh.github.com:443/Me/app.git
+  direct 0 "Windows 경로 허용" 'C:\repos\app.git'
+  git config --global --unset-all ysm.owner
+  direct 1 "내 계정이 없으면 차단" https://github.com/me/app.git
+fi
 
 [ "$fail" = 0 ] && echo "OK"
 exit "$fail"

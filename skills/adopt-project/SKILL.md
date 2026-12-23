@@ -25,6 +25,8 @@ gh repo clone yimsemin/ysm-skills "$src" -- --depth 1 -q 2>/dev/null \
 
 대상에 `upstream` 원격이나 `AGENTS.md`의 `ysm-fork` 구역이 있거나, GitHub에서 포크로 확인되면(`gh repo view --json isFork,parent`) 4번을 따른다. 이미 `ysm-baseline` 구역이 있고 `ysm-fork` 구역이 없는 저장소는 2·3번을 따른다.
 
+원격 소유자가 로그인한 계정(`gh api user --jq .login`)이 아니면 함께 쓰는 저장소다. 아직 베이스라인이 없으면 팀이 도입에 합의했는지 사용자에게 확인하고, 합의 전에는 미리보기까지만 한다. 적용할 때는 팀의 기존 지침·브랜치 흐름·커밋 형식과 충돌하는 항목을 먼저 알린다.
+
 ## 2. 이미 적용한 프로젝트 갱신
 
 - **“ysm-skills 보고 베이스라인 갱신해줘”**는 기존 관리 파일의 로컬 갱신 요청이다. 대상이 따로 지정되지 않았으면 현재 작업 폴더의 Git 루트(`git rev-parse --show-toplevel`)를 대상으로 한다. 여러 로컬 저장소를 지정했으면 한 번의 호출에 모두 넘긴다.

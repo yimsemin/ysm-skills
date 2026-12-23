@@ -1,11 +1,11 @@
 ---
 name: setup-machine
-description: Check or update global instructions on this computer (Claude ~/.claude/CLAUDE.md, Codex ~/.codex/AGENTS.md), check Claude Code attribution settings, and review Codex desktop Git settings on macOS. Audit Windows development tools against the global tool standard. 새 컴퓨터 전역 지침 설치·갱신, Claude Code 커밋·PR AI 표식(attribution) 점검, macOS Codex Git 설정, Windows 전역 개발 도구·의존성 점검.
+description: Check or update global instructions on this computer (Claude ~/.claude/CLAUDE.md, Codex ~/.codex/AGENTS.md), protect shared (organization) repositories from risky pushes, check Claude Code attribution and auto mode settings, and review Codex desktop Git settings on macOS. Audit Windows development tools against the global tool standard. 새 컴퓨터 전역 지침 설치·갱신, 조직 등 함께 쓰는 저장소의 푸시 보호, Claude Code 커밋·PR AI 표식(attribution) 점검, macOS Codex Git 설정, Windows 전역 개발 도구·의존성 점검.
 ---
 
 # setup-machine
 
-이 컴퓨터의 Windows 전역 개발 도구를 점검하거나, 에이전트 전역 지침의 `ysm-global` 구역과 Claude Code·Codex 설정을 점검하고 승인받아 갱신한다.
+이 컴퓨터의 Windows 전역 개발 도구를 점검하거나, 에이전트 전역 지침의 `ysm-global` 구역, 함께 쓰는 저장소 보호, Claude Code·Codex 설정을 점검하고 승인받아 갱신한다.
 
 ## 1. 정본 받기
 
@@ -27,9 +27,12 @@ Windows 전역 개발 도구나 의존성 점검은 정본의 `docs/windows-mach
 
 ```sh
 sh "$src/global/apply-global.sh" --check
+sh "$src/global/apply-push-guard.sh" --check
 ```
 
 `CURRENT`는 최신, `NOAPP`는 해당 앱의 지침 폴더가 없는 상태다. 둘 다 건너뛴다. `INVALID`가 나오면 원인을 보고하고 적용을 중단한다.
+
+두 번째 명령은 함께 쓰는 저장소(원격 소유자가 내 계정이 아닌 저장소)의 푸시 보호를 점검한다. `OWNER`에 내 GitHub 계정이 모두 있는지 확인한다. 조직 이름은 넣지 않는다. `UNSUPPORTED`면 Git을 2.54 이상으로 업데이트하도록 안내한다.
 
 Claude Code를 쓰면 전역 지침 점검 때 `~/.claude/settings.json`(`CLAUDE_CONFIG_DIR`를 지정했으면 그 폴더의 `settings.json`)의 `attribution`도 확인한다. 커밋·PR에 AI 표식과 세션 링크를 넣지 않기 위한 권장값은 다음과 같다. 항목이 없으면 Claude Code의 기본값(표식·링크 추가)이 적용되므로 조정 대상이다.
 
@@ -42,6 +45,17 @@ Claude Code를 쓰면 전역 지침 점검 때 `~/.claude/settings.json`(`CLAUDE
 ```
 
 한 번에 끄는 `"attribution": false`는 권장하지 않는다. Claude Code 2.1.281보다 낮은 버전은 이 값이 있는 설정 파일 전체를 건너뛴다. 이미 `false`이면 버전을 확인하고, 2.1.281 이상이면 그대로 둔다. 키의 의미는 [settings reference](https://code.claude.com/docs/en/settings-reference)를 따른다.
+
+같은 파일의 `autoMode.soft_deny`도 확인한다. 푸시 보호가 막지 못하는 GitHub API·웹 병합·서버 접속을 Claude Code [자동 모드](https://code.claude.com/docs/en/auto-mode-config)가 검사하게 하는 규칙이다. `<내 계정>`은 `OWNER`의 값으로 바꾼다. `"$defaults"`가 빠지면 기본 차단 규칙이 꺼진다.
+
+```json
+"autoMode": {
+  "soft_deny": [
+    "$defaults",
+    "Shared repositories: 원격 소유자가 내 GitHub 계정(<내 계정>)이 아닌 저장소에서 main·master 푸시와 병합, 이력 재작성, 원격 브랜치·태그 삭제, 저장소·조직 설정과 멤버 변경, 그 저장소가 배포되는 운영 서버 변경은 사용자가 대상과 작업을 구체적으로 요청한 경우에만 허용한다."
+  ]
+}
+```
 
 macOS에서 Codex 데스크톱 앱을 쓰면 전역 지침이 `CURRENT`여도 **Settings → Git**의 실제 값을 확인한다. 앱 버전의 기본값이나 다른 Mac의 설정을 현재값으로 가정하지 않는다. 설정 파일에 항목이 없고 화면에서도 확인할 수 없으면 미확인으로 보고한다.
 
@@ -59,9 +73,11 @@ macOS에서 Codex 데스크톱 앱을 쓰면 전역 지침이 `CURRENT`여도 **
 
 ## 3. 사용자에게 묻는다
 
-`MISSING`, `OLD`, `UNMARKED`가 있으면 `sh "$src/global/apply-global.sh" --diff`를 실행한다. 변경 내용과 경로를 요약하고 적용 여부를 묻는다.
+전역 지침에 `MISSING`, `OLD`, `UNMARKED`가 있으면 `sh "$src/global/apply-global.sh" --diff`를 실행한다. 변경 내용과 경로를 요약하고 적용 여부를 묻는다.
 
-Claude Code `attribution`과 Codex Git 설정에서 조정이 필요한 항목은 현재값, 권장값, 변경 이유를 모아 보고하고 승인 범위에 포함한다.
+푸시 보호가 `MISSING`이나 `OLD`이면 막는 작업과 등록할 계정을 알리고 적용 여부를 묻는다. 계정이 여러 개인지도 확인한다.
+
+Claude Code `attribution`·`autoMode`와 Codex Git 설정에서 조정이 필요한 항목은 현재값, 권장값, 변경 이유를 모아 보고하고 승인 범위에 포함한다.
 
 ## 4. 적용
 
@@ -69,10 +85,12 @@ Claude Code `attribution`과 Codex Git 설정에서 조정이 필요한 항목�
 
 `UNMARKED`였던 파일은 새 구역 아래에 사용자 지침이 남는다. 새 구역과 겹치는 사용자 지침이 있으면 보고한다.
 
-Claude Code `attribution`은 승인받았으면 `settings.json`을 `.bak-시각`으로 백업한 뒤 `attribution`의 세 키만 바꾸고 다른 설정은 보존한다. 파일이 없으면 이 키만 담아 만들고, JSON을 읽을 수 없으면 바꾸지 않고 보고한다.
+푸시 보호를 승인받았으면 `sh "$src/global/apply-push-guard.sh" --apply`를 실행한다. 계정은 `gh`에 로그인한 계정으로 정해지고, 다른 계정은 `--owner <계정>`으로 추가한다.
+
+Claude Code `attribution`과 `autoMode`는 승인받았으면 `settings.json`을 `.bak-시각`으로 백업한 뒤 `attribution`의 세 키와 `autoMode.soft_deny`의 `Shared repositories` 항목만 바꾸고 다른 설정은 보존한다. 기존 `soft_deny`에 `"$defaults"`가 없으면 사용자가 뺀 것일 수 있으므로 추가할지 묻는다. 파일이 없으면 승인받은 키만 담아 만들고, JSON을 읽을 수 없으면 바꾸지 않고 보고한다.
 
 Codex Git 설정은 승인된 항목을 화면에서 바꾼다. 화면에 접근할 수 없으면 Codex의 `config.toml`에서 `[desktop]`의 `git-branch-prefix`와 `git-pull-request-merge-method` 중 이미 있고 변경을 승인받은 키만 각각 `""` 또는 `"squash"`로 바꾼다. 직접 적용할 수 없는 항목은 메뉴와 권장값을 안내한다.
 
 ## 5. 보고
 
-`--check`를 다시 실행해 결과를 확인하고, 바뀐 파일, 백업 위치, 건너뛴 항목을 보고한다. 변경한 Claude Code와 Codex 설정은 적용 후 다시 읽어 승인된 값과 일치하는지 확인하고, 미확인 항목을 밝힌다.
+두 `--check`를 다시 실행해 결과를 확인하고, 바뀐 파일, 백업 위치, 건너뛴 항목을 보고한다. 변경한 Claude Code와 Codex 설정은 적용 후 다시 읽어 승인된 값과 일치하는지 확인하고, 미확인 항목을 밝힌다.
