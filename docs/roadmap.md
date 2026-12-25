@@ -11,6 +11,7 @@
 | [컴퓨터 전역 지침](../global/agents.md) | 응답 언어, 소통·보고, 승인 판단, 검증, 파일 작업 방식. GitHub 최신본과 비교하고 승인 후 관리 구역을 갱신한다. | 기기별 Claude Code의 `~/.claude/CLAUDE.md`, Codex의 `~/.codex/AGENTS.md` | [`setup-machine`](../skills/setup-machine/SKILL.md) |
 | 에이전트 앱 설정 점검 | Claude Code의 커밋·PR AI 표식 설정(`attribution`)과 macOS Codex 데스크톱의 Git 설정을 점검하고 승인 후 맞춘다. | 기기별 Claude Code `settings.json`, Codex 앱 설정 | [`setup-machine`](../skills/setup-machine/SKILL.md) |
 | [함께 쓰는 저장소 보호](../global/push-guard.sh) | 원격 소유자가 내 계정이 아닌 저장소에서 `main`·`master` 푸시, 강제 푸시, 브랜치 삭제, 태그 삭제·이동을 막는다. Claude Code 자동 모드에는 GitHub 설정과 운영 서버 변경을 막는 규칙을 더한다. | 기기별 전역 Git 설정(Git 2.54 이상), Claude Code `settings.json` | [`setup-machine`](../skills/setup-machine/SKILL.md) |
+| 전역 커밋 이메일 선택 | 커밋 이메일이 GitHub `noreply` 주소가 아니면 바꿀지 묻고, 고른 경우에만 바꾼다. 프로젝트별 설정은 바꾸지 않는다. | 기기별 전역 Git 설정 | [`setup-machine`](../skills/setup-machine/SKILL.md) |
 | 웹 채팅용 지침 | 대화와 답변 기준을 계정에 적용한다. | Claude·ChatGPT 계정 설정 | [Claude용](../global/chat-claude.md) · [ChatGPT용](../global/chat-chatgpt.md) 문구 붙여 넣기 |
 
 ### 2. 프로젝트 공통 기준과 설정
