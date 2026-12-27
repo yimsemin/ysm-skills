@@ -44,6 +44,7 @@ sh tools/test-apply.sh                     # 규칙 적용·점검 회귀 테스
 
 ## 저장소 규칙
 
+- 새 패키지의 추가·업데이트가 필요해지면 설치 명령 전에 [패키지 설치 전 점검](.agents/skills/review-package-install/SKILL.md)을 적용한다. 빌드·테스트를 고치다가 설치가 필요해진 경우도 같다. 기존 잠금 파일의 버전 그대로 설치하거나 소스만 읽을 때는 생략한다.
 - 새 프로젝트의 기본 설정이나 기존 프로젝트의 규칙 갱신 요청에는 `skills/adopt-project/SKILL.md`를 따른다. 대상은 사용자가 작업하는 프로젝트 폴더다. 목적과 운영 기준을 정하는 요청에는 [프로젝트 운영 기준 가이드](docs/project-operating-guide.md)를 쓴다.
 - Cloudflare Pages 배포·관리는 이 저장소의 [Pages 기준](docs/cloudflare-pages.md)과 `deploy-cloudflare-pages` 스킬을 따른다. Workers로 운영하기로 정한 서비스는 [Workers 기준](docs/cloudflare-workers.md)과 설치형 [`deploy-cloudflare-workers` 스킬](skills/deploy-cloudflare-workers/SKILL.md)을 따른다. 두 기준은 `baseline/`·`global/`·대상 저장소로 복제하지 않고, 서비스별 설정과 검증 기록은 담당 저장소에 둔다.
 - 과거 대화나 수집한 발언을 참고하라는 요청("참고해서 해줘" 등)에는 `.agents/skills/analyze-utterances/SKILL.md`를 따른다.
