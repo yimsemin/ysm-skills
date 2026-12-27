@@ -1,13 +1,14 @@
 #!/bin/sh
 # Codex에 작업 하나를 맡기고 마지막 답변과 남은 사용량만 출력한다.
-# 사용: codex.sh [--account second] [--write] [--model 이름] [--effort 강도] [-C 폴더] < 요청.md
+# 사용: codex.sh [--account second] [--write] [--model 이름] [--effort 강도] [-C 폴더] --prompt-file 요청.md (또는 < 요청.md)
 #       codex.sh [--account second] --check   로그인 상태 확인
 #       codex.sh --account second --setup     2번째 계정 폴더 준비와 로그인 명령 안내
 # 종료 코드: 2 사용법·환경 오류, 3 로그인 필요, 그 밖은 codex의 종료 코드.
+# 확인한 버전: codex-cli 0.180.0. 다른 버전에서 실패하면 자동 검토 옵션과 debug models부터 확인한다.
 # --account second가 없으면 2번째 계정 폴더를 읽지 않는다. 계정 설정 파일과 셸의 CODEX_HOME은 바꾸지 않는다.
 set -eu
 
-usage="usage: codex.sh [--account second] [--check|--setup] [--write] [--model NAME] [--effort LEVEL] [-C DIR] < prompt"
+usage="usage: codex.sh [--account second] [--check|--setup] [--write] [--model NAME] [--effort LEVEL] [-C DIR] [--prompt-file FILE | < prompt]"
 die() { echo "$1" >&2; exit "${2:-2}"; }
 
 second="${CODEX_SECOND_HOME:-$HOME/.codex-second}"
@@ -25,12 +26,19 @@ while [ $# -gt 0 ]; do
     --write) sandbox=workspace-write ;;
     --model) [ $# -gt 1 ] || die "$usage"; shift; model="$1" ;;
     --effort) [ $# -gt 1 ] || die "$usage"; shift; effort="$1" ;;
+    --prompt-file) [ $# -gt 1 ] && [ -f "$2" ] || die "$usage"; shift; exec < "$1" ;;
     -C) [ $# -gt 1 ] || die "$usage"; shift; dir="$1" ;;
     *) die "$usage" ;;
   esac
   shift
 done
 
+# mise로 설치한 codex는 셸 설정을 읽지 않는 환경(PowerShell 등)의 PATH에 없어 shim 폴더도 찾는다.
+if ! command -v codex >/dev/null 2>&1; then
+  shims="$HOME/.local/share/mise/shims"
+  [ -z "${LOCALAPPDATA:-}" ] || shims="$(cygpath -u "$LOCALAPPDATA")/mise/shims"
+  PATH="$PATH:$shims"
+fi
 command -v codex >/dev/null 2>&1 || die "codex 명령이 없습니다. Codex CLI를 설치한 컴퓨터에서 실행하세요."
 
 # 2번째 계정의 Codex 안에서 호출해도 옵션이 없으면 기본 계정을 쓴다.

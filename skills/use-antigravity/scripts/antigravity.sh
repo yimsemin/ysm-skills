@@ -1,12 +1,13 @@
 #!/bin/sh
 # Antigravity CLI(agy)에 작업 하나를 맡기고 답변과 남은 사용량만 출력한다.
-# 사용: antigravity.sh [--write] [--model 이름] [--effort 강도] [-C 폴더] < 요청.md
+# 사용: antigravity.sh [--write] [--model 이름] [--effort 강도] [-C 폴더] --prompt-file 요청.md (또는 < 요청.md)
 #       antigravity.sh --check   로그인 상태 확인
 # 종료 코드: 1 작업 실패, 2 사용법·환경 오류, 3 로그인 필요.
+# 확인한 버전: agy 1.6.4. agy는 해석하지 못하는 권한 규칙을 무시하므로, 새 버전에서는 금지 규칙부터 시험한다.
 # agy의 설정 파일은 바꾸지 않고 이 호출에만 권한 규칙을 건다.
 set -eu
 
-usage="usage: antigravity.sh [--check] [--write] [--model NAME] [--effort LEVEL] [-C DIR] < prompt"
+usage="usage: antigravity.sh [--check] [--write] [--model NAME] [--effort LEVEL] [-C DIR] [--prompt-file FILE | < prompt]"
 die() { echo "$1" >&2; exit "${2:-2}"; }
 
 action=run
@@ -20,6 +21,7 @@ while [ $# -gt 0 ]; do
     --write) access=write ;;
     --model) [ $# -gt 1 ] || die "$usage"; shift; model="$1" ;;
     --effort) [ $# -gt 1 ] || die "$usage"; shift; effort="$1" ;;
+    --prompt-file) [ $# -gt 1 ] && [ -f "$2" ] || die "$usage"; shift; exec < "$1" ;;
     -C) [ $# -gt 1 ] || die "$usage"; shift; dir="$1" ;;
     *) die "$usage" ;;
   esac
@@ -127,9 +129,12 @@ while IFS="$tab" read -r group kind left reset; do
     *) name="${kind% Limit Remaining}" ;;
   esac
   [ "$group" = "Gemini Models" ] || name="$group $name"
-  # GNU date는 ISO 시각을 바로 읽고, macOS date는 형식을 지정해 읽는다.
-  when="$(date -d "$reset" '+%m-%d %H:%M' 2>/dev/null ||
-    date -r "$(date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$reset" +%s 2>/dev/null)" '+%m-%d %H:%M' 2>/dev/null || true)"
+  # macOS date 형식을 먼저 시도한다. GNU date는 -j를 거부하므로 ISO 시각을 바로 읽는다.
+  if epoch="$(date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$reset" +%s 2>/dev/null)"; then
+    when="$(date -r "$epoch" '+%m-%d %H:%M')"
+  else
+    when="$(date -d "$reset" '+%m-%d %H:%M' 2>/dev/null || true)"
+  fi
   echo "남은 $name 한도 $left${when:+ (초기화 $when)}"
 done < "$work/usage"
 exit "$status"

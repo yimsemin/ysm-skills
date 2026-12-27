@@ -5,11 +5,13 @@ description: Delegate a task to Codex, on the default or the second account, and
 
 # use-codex
 
-이 `SKILL.md`가 있는 폴더의 `scripts/codex.sh`로 실행한다. `codex exec`를 직접 조립하지 않는다. Windows에서는 Git Bash의 `sh`를 쓴다.
+이 `SKILL.md`가 있는 폴더의 `scripts/codex.sh`로 실행한다. `codex exec`를 직접 조립하지 않는다.
 
 ```sh
-sh "<스킬 폴더>/scripts/codex.sh" -C "<작업 폴더>" < "<요청 파일>"
+sh "<스킬 폴더>/scripts/codex.sh" -C "<작업 폴더>" --prompt-file "<요청 파일>"
 ```
+
+Windows PowerShell에서는 `sh` 대신 `& "$env:ProgramFiles\Git\bin\sh.exe"`로 실행한다. `bash`는 WSL이 잡히므로 쓰지 않는다.
 
 - **계정**: 사용자가 2번째 계정을 지정한 요청에만 `--account second`를 붙인다. 지정하지 않은 작업에서는 2번째 계정의 폴더를 찾거나 로그인을 확인·안내하지 않는다.
 - **요청**: 대화 맥락이 전달되지 않으므로 목적, 대상 파일, 완료 조건, 하지 말 일을 요청 파일에 적는다.
