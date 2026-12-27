@@ -30,7 +30,7 @@ sh "$src/global/apply-global.sh" --check
 sh "$src/global/apply-push-guard.sh" --check
 ```
 
-`CURRENT`는 최신, `NOAPP`는 해당 앱의 지침 폴더가 없는 상태다. 둘 다 건너뛴다. `INVALID`가 나오면 원인을 보고하고 적용을 중단한다.
+`CURRENT`는 최신, `NOAPP`는 해당 앱의 지침 폴더가 없는 상태다. 둘 다 건너뛴다. Codex 2번째 계정 폴더(`~/.codex-second`)가 있으면 그 `AGENTS.md`도 함께 점검한다. `INVALID`가 나오면 원인을 보고하고 적용을 중단한다.
 
 두 번째 명령은 함께 쓰는 저장소(원격 소유자가 내 계정이 아닌 저장소)의 푸시 보호를 점검한다. `OWNER`에 내 GitHub 계정이 모두 있는지 확인한다. 조직 이름은 넣지 않는다. `UNSUPPORTED`면 Git을 2.54 이상으로 업데이트하도록 안내한다.
 

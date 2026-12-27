@@ -41,6 +41,8 @@ case "$only" in
   codex) set -- "$codex_md" ;;
   *) echo "--only는 claude 또는 codex" >&2; exit 2 ;;
 esac
+# Codex 2번째 계정 폴더(.codex-second)는 있을 때만 같은 지침을 관리한다.
+if [ "$only" != claude ] && [ -d "$home/.codex-second" ]; then set -- "$@" "$home/.codex-second/AGENTS.md"; fi
 
 render() {
   f="$1"

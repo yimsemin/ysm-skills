@@ -192,6 +192,10 @@ settings="$fixture_home/.claude/settings.json"
 printf '%s\n' '전역 사용자 지침' > "$codex"
 expect 0 "공백이 있는 경로에 전역 지침 적용" global --apply --only codex
 expect 0 "공백이 있는 경로의 전역 지침 확인" grep -Fx '전역 사용자 지침' "$codex"
+expect 1 "2번째 Codex 폴더가 없으면 만들지 않음" test -e "$fixture_home/.codex-second"
+mkdir "$fixture_home/.codex-second"
+expect 0 "2번째 Codex 폴더에도 전역 지침 적용" global --apply --only codex
+expect 0 "2번째 Codex 지침 확인" grep -Fx '## 전역 작업 지침' "$fixture_home/.codex-second/AGENTS.md"
 printf '%s\n' '<!-- ysm-global:end -->' '<!-- ysm-global:start rev=1 -->' > "$claude"
 cp "$claude" "$tmp/original"
 expect 2 "순서가 뒤집힌 전역 마커를 거부" global --apply
