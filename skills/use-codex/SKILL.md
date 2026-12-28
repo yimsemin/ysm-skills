@@ -21,4 +21,6 @@ Windows PowerShell에서는 `sh` 대신 `& "$env:ProgramFiles\Git\bin\sh.exe"`�
 
 답변과 함께 계정, 모델, 남은 한도를 알린다. `NEEDS_APPROVAL`과 직접 승인 안내가 나오면 승인할 내용과 명령을 사용자에게 전달한다.
 
-종료 코드 3은 로그인이 필요하다는 뜻이다. 2번째 계정은 `--account second --setup`으로 폴더를 준비하고 출력된 명령을 전달한다. 로그인은 사용자가 하며 `auth.json`은 복사하지 않는다. 새 폴더에는 전역 지침이 없으므로 `setup-machine`으로 점검한다.
+`codex` 명령이 없으면 직접 설치 방법을 고르지 말고 `setup-machine`의 개발 도구 기준을 따른다.
+
+종료 코드 3은 로그인이 필요하다는 뜻이다. `--check`는 로그인 여부만 확인하며 어느 ChatGPT 계정인지는 알려 주지 않는다. 2번째 계정은 `--account second --setup`으로 폴더를 준비하고 출력된 명령을 전달한다. 로그인은 사용자가 하며 `auth.json`은 복사하지 않는다. 새 폴더에는 전역 지침이 없으므로 `setup-machine`으로 점검한다.

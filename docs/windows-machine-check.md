@@ -11,6 +11,7 @@
 | GitHub CLI | `GitHub.cli`를 사용한다. GitHub 인증은 사용자별로 관리한다. |
 | mise, Node.js, npm | WinGet으로 `jdx.mise`를 설치·갱신한다. Node.js 설치와 버전 선택은 `mise`로 관리한다. 프로젝트에서는 `.node-version`을 따르고, 버전 선언이 없는 작업에서는 최신 LTS를 기본으로 선택한다. npm은 선택된 Node.js에 포함된 사본을 쓴다. |
 | uv | `astral-sh.uv`를 사용한다. Python 배포판과 버전 선택은 `uv`로 관리한다. Windows 기본 Python이 필요한 경우에도 `uv`의 실행 파일을 사용한다. |
+| Codex CLI | Codex CLI를 쓰는 PC에만 설치한다. [`mise`로 설치](#codex-cli)하고 버전은 `latest`로 둔다. |
 
 버전 번호는 점검 결과에 기록한다. 전역 기준에는 안정 채널과 관리 도구를 정하고, 기기 간 버전 차이만으로 조치하지 않는다. 별도 패키지 관리자, `jq`, 컨테이너 도구와 언어별 SDK는 공통 설치 대상에서 제외한다. Node나 Python 버전 선언, 패키지 관리자, 잠금 파일, 가상환경, 테스트 도구는 필요한 프로젝트의 실행 안내를 따른다.
 
@@ -27,12 +28,30 @@ mise use --global node@lts
 
 shim은 현재 폴더의 Node.js 버전을 선택한다. 프로젝트의 Node.js가 아직 없으면 프로젝트 폴더에서 승인된 설치 범위에 따라 `mise install node`를 실행한다. 프로필을 읽지 않는 셸과 자동화에서 프로젝트 Node.js를 실행할 때는 `mise exec -- node` 또는 `mise exec -- npm`을 사용한다. 기존 시스템 Node.js가 있다면 셸별 명령 우선순위를 확인하고, 제거 여부는 기존 사용처 확인 후 결정한다.
 
+## Codex CLI
+
+위의 Node.js를 준비한 뒤 설치한다.
+
+```powershell
+mise use --global npm:@openai/codex@latest
+```
+
+자동으로 업데이트되지 않는다. 최신 버전이 필요할 때 실행한다.
+
+```powershell
+mise upgrade npm:@openai/codex
+```
+
+- 버전 번호를 지정해 설치하면 고정되어 `mise upgrade`로 올라가지 않는다.
+- WinGet의 `OpenAI.Codex`는 쓰지 않는다. 0.180.0에서는 설치에 성공해도 `codex` 명령이 만들어지지 않았다. 이미 설치했으면 제거한 뒤 설치한다. 제거 후에도 사용자 PATH에 패키지 폴더 항목이 남을 수 있다.
+- Codex 데스크톱 앱과 CLI 기본 계정은 `~/.codex`를 함께 쓴다. `codex login status`로 확인하고 로그인되어 있지 않을 때만 로그인한다. 2번째 계정은 [`use-codex`](../skills/use-codex/SKILL.md)를 따른다.
+
 ## 점검과 보고
 
 일반 PowerShell에서 실제로 선택되는 명령과 버전을 확인한다. Codex 등 에이전트 셸에서도 확인할 수 있으면 비교한다. 일반 PowerShell을 직접 확인하지 못했으면 보고에 명시한다.
 
 ```powershell
-Get-Command winget, git, gh, mise, node, npm, uv, python -All -ErrorAction SilentlyContinue |
+Get-Command winget, git, gh, mise, node, npm, uv, python, codex -All -ErrorAction SilentlyContinue |
     Select-Object Name, CommandType, Source
 ```
 
