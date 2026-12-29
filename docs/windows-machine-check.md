@@ -8,12 +8,23 @@
 | --- | --- |
 | WinGet | Windows 앱 설치 관리자(App Installer)를 사용한다. 아래 공용 도구는 WinGet으로 설치하고 갱신한다. 기존 설치를 WinGet으로 식별하고 갱신할 수 있으면 계속 쓴다. |
 | Git, Git Bash | `Git.Git`을 사용한다. Windows에서 `sh` 스크립트는 Git for Windows에 포함된 Git Bash로 실행한다. |
+| PowerShell 실행 정책 | `CurrentUser` 범위를 [`RemoteSigned`](#powershell-실행-정책)로 둔다. |
 | GitHub CLI | `GitHub.cli`를 사용한다. GitHub 인증은 사용자별로 관리한다. |
 | mise, Node.js, npm | WinGet으로 `jdx.mise`를 설치·갱신한다. Node.js 설치와 버전 선택은 `mise`로 관리한다. 프로젝트에서는 `.node-version`을 따르고, 버전 선언이 없는 작업에서는 최신 LTS를 기본으로 선택한다. npm은 선택된 Node.js에 포함된 사본을 쓴다. |
 | uv | `astral-sh.uv`를 사용한다. Python 배포판과 버전 선택은 `uv`로 관리한다. Windows 기본 Python이 필요한 경우에도 `uv`의 실행 파일을 사용한다. |
 | Codex CLI | Codex CLI를 쓰는 PC에만 설치한다. [`mise`로 설치](#codex-cli)하고 버전은 `latest`로 둔다. |
 
 버전 번호는 점검 결과에 기록한다. 전역 기준에는 안정 채널과 관리 도구를 정하고, 기기 간 버전 차이만으로 조치하지 않는다. 별도 패키지 관리자, `jq`, 컨테이너 도구와 언어별 SDK는 공통 설치 대상에서 제외한다. Node나 Python 버전 선언, 패키지 관리자, 잠금 파일, 가상환경, 테스트 도구는 필요한 프로젝트의 실행 안내를 따른다.
+
+## PowerShell 실행 정책
+
+Windows 기본값(`Restricted`)은 PowerShell 프로필과 `npm.ps1` 같은 `.ps1` 명령을 막는다. 아래 설정은 이 PC에서 만든 서명 없는 스크립트를 허용하므로 승인받고, 사용자가 직접 연 Windows PowerShell에서 실행한다.
+
+```powershell
+Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+```
+
+`MachinePolicy`나 `UserPolicy`에 값이 있으면 그룹 정책이 우선하므로 바꾸지 않고 보고한다.
 
 ## mise 적용
 
@@ -53,8 +64,10 @@ mise upgrade npm:@openai/codex
 ```powershell
 Get-Command winget, git, gh, mise, node, npm, uv, python, codex -All -ErrorAction SilentlyContinue |
     Select-Object Name, CommandType, Source
+Get-ExecutionPolicy -List
 ```
 
+- 실행 정책은 `CurrentUser` 값으로 판단한다. 에이전트 셸은 `Process` 범위가 다를 수 있다.
 - 명령이 가리키는 경로와 `winget list`의 패키지 등록을 대조한다. `winget list`는 현재 등록을 보여 주므로 최초 설치 방법이 확인되지 않으면 추정하지 않는다. Git Bash는 Git for Windows 설치 경로에서 확인한다. 버전 관리자가 실행 중 런타임을 자동 설치할 수 있으면 설치 목록과 경로를 먼저 조회한다.
 - 경로가 여러 개면 셸의 실제 선택, 저장된 사용자·시스템 PATH, 앱이 추가한 경로를 비교한다. 환경 변수를 펼친 경로를 확인한다. Git이 소유권 오류를 내면 실행 계정과 작업 폴더·`.git` 소유자를 확인한다.
 - Node.js는 사용자 설정과 프로젝트의 `.node-version`을 확인한다. `mise list node`로 설치 상태를 확인한 뒤 `node -p 'process.execPath'`와 `node --version`으로 실제 선택을 확인한다. 프로젝트와 기본 LTS가 다르면 두 위치에서 각각 확인한다. Python이 필요한 프로젝트에서는 `uv`가 선택하는 관리 방식도 대조한다.
