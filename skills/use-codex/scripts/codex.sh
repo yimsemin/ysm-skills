@@ -123,8 +123,14 @@ cat >> "$work/prompt" <<'EOF'
 승인이 거부되거나 사용자의 직접 승인이 필요해 끝내지 못한 일이 있으면, 우회하지 말고 답변 마지막 줄에 "NEEDS_APPROVAL: <못 한 일>"을 적는다. 없으면 적지 않는다.
 EOF
 
-status=0
-CODEX_HOME="$home" codex "$@" - < "$work/prompt" > "$work/events" 2> "$work/errors" || status=$?
+# 과부하 재시도 같은 오류 알림은 끝나기 전에도 보이게 바로 출력한다.
+{ CODEX_HOME="$home" codex "$@" - < "$work/prompt" 2> "$work/errors" || echo "$?" > "$work/status"; } |
+  tee "$work/events" |
+  { grep --line-buffered '^{"type":"error"' || true; } |
+  while IFS= read -r event; do
+    printf '%s\n' "$event" | sed 's/.*"message":"\(.*\)"}$/codex 알림: \1/' >&2
+  done
+status="$(cat "$work/status" 2>/dev/null || echo 0)"
 
 if [ -s "$work/answer" ]; then cat "$work/answer"; echo; fi
 if [ "$status" != 0 ]; then
